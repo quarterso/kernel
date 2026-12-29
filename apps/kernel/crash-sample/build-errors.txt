@@ -1,0 +1,25 @@
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+In file included from bad.c:1:
+bad.h: In function ‘twice’:
+bad.h:3:46: error: expected ‘;’ before ‘}’ token
+    3 | static inline int twice(int x) { return x * 2 }
+      |                                              ^~
+      |                                              ;
+bad.c: In function ‘read_sensor’:
+bad.c:5:10: error: ‘undeclared_thing’ undeclared (first use in this function)
+    5 |   return undeclared_thing + x;
+      |          ^~~~~~~~~~~~~~~~
+bad.c:5:10: note: each undeclared identifier is reported only once for each function it appears in
+bad.c:4:7: warning: unused variable ‘unused’ [-Wunused-variable]
+    4 |   int unused;
+      |       ^~~~~~
+/usr/bin/x86_64-linux-gnu-ld.bfd: /dev/null section `.eh_frame' will not fit in region `FLASH'
+/usr/bin/x86_64-linux-gnu-ld.bfd: region `FLASH' overflowed by 748 bytes
+/usr/bin/x86_64-linux-gnu-ld.bfd: warning: /dev/null has a LOAD segment with RWX permissions
+/usr/bin/x86_64-linux-gnu-ld.bfd: link.o: in function `main':
+/work/kernel/apps/kernel/crash-sample/build-errors/link.c:3:(.text.startup+0xb): undefined reference to `missing_function'
+collect2: error: ld returned 1 exit status
+/usr/bin/x86_64-linux-gnu-ld.bfd: /dev/null section `.text' will not fit in region `FLASH'
+/usr/bin/x86_64-linux-gnu-ld.bfd: region `FLASH' overflowed by 552 bytes
+/usr/bin/x86_64-linux-gnu-ld.bfd: warning: /dev/null has a LOAD segment with RWX permissions
+collect2: error: ld returned 1 exit status

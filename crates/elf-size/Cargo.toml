@@ -1,0 +1,9 @@
+[package]
+name = "quarter-elf-size"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+description = "Where the memory of a firmware goes: sections and symbols of an ELF file, bytes per source file out of the linker's map, what changed between two builds, and the stack that each function takes. No other crates."
+
+[dependencies]

@@ -1,0 +1,4 @@
+signal,least,most,unit
+Motor.Speed,,4000,rpm
+Motor.Temperature,-20,95,degC
+Battery.Voltage,45,50,V

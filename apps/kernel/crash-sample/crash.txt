@@ -1,0 +1,19 @@
+Example hard fault, not from a real device.
+
+HardFault
+  CFSR  = 0x00008200   HFSR = 0x40000000
+  MMFAR = 0x706d6574   BFAR = 0x706d6574
+  EXC_RETURN = 0xfffffff9
+build id 5e1f0c0de0fa5e45a1b2c3d4e5f60718293a4b5c
+Stacked registers
+  r0  = 0x080000dc   r1   = 0x080000bc
+  r2  = 0x706d6574   r3   = 0x00000000
+  r12 = 0x00000000   xpsr = 0x21000000
+  lr  = 0x08000077   pc   = 0x08000050
+Stack
+  20004fd0: 080000dc 080000bc
+  20004fd8: 706d6574 00000000
+  20004fe0: 00000000 08000077
+  20004fe8: 08000050 21000000
+  20004ff0: 00000000 00000000
+  20004ff8: 00000000 0800009b

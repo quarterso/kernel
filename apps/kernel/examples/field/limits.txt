@@ -1,0 +1,6 @@
+# Made-up limits for a build. Size lines are the ones of size-budget.txt; speed lines name a measurement.
+FLASH used <= 600 B
+RAM free >= 6 KiB
+.bss <= 300 B
+speed boot_time <= 1.0 s
+speed loop_rate >= 900 Hz

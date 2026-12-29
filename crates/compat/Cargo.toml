@@ -1,0 +1,16 @@
+[package]
+name = "quarter-compat"
+description = "Opens projects made with VS Code, Cursor, Windsurf or a JetBrains IDE, and reads a person's own editor setup."
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+# The run configurations and settings of JetBrains IDEs. No DTDs, so no entity bombs.
+roxmltree = "0.21"
+# Cargo.toml and pyproject.toml.
+toml = "1"
+# Its small SQLite reader: VS Code keeps the recent folders in an SQLite file.
+quarter-formats-next = { path = "../formats-next" }

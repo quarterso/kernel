@@ -1,0 +1,6 @@
+requirement,kind,target
+REQ-1,code,src/brake.c::brake_off
+REQ-1,test,tests/test_brake.c::test_off_in_10ms
+REQ-2,code,src/brake.c::watchdog_feed
+REQ-2,test,tests/test_brake.c::test_feed
+REQ-3,code,src/log.c::log_fault

@@ -1,0 +1,18 @@
+lld-mips-v1.elf  :
+section          size        addr
+.boot               8   134217728
+.MIPS.abiflags     24   134217736
+.reginfo           24   134217760
+.text             852   134217784
+.rodata            51   134218636
+.fast              96   536870912
+.data               8   536871008
+.got                8   536871024
+.bss              204   536871032
+.stack           1028   536871236
+.mdebug.abi32       0           0
+.pdr              320           0
+.comment          134           0
+Total            2757
+
+

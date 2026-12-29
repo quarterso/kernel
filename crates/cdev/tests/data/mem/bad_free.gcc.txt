@@ -1,0 +1,18 @@
+=================================================================
+==216685==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0x715701de0014 in thread T0
+    #0 0x753703b2a3ff in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0x60cca7bae25e in main /tmp/hw/bad_free.c:7
+    #2 0x753702e2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x753702e2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x60cca7bae144 in _start (/tmp/hw/bad_free.gcc+0x1144) (BuildId: 69e262b1450e555adeb9b9a80885a40322837c09)
+
+0x715701de0014 is located 4 bytes inside of 16-byte region [0x715701de0010,0x715701de0020)
+allocated by thread T0 here:
+    #0 0x753703b2b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0x60cca7bae21e in main /tmp/hw/bad_free.c:5
+    #2 0x753702e2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x753702e2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x60cca7bae144 in _start (/tmp/hw/bad_free.gcc+0x1144) (BuildId: 69e262b1450e555adeb9b9a80885a40322837c09)
+
+SUMMARY: AddressSanitizer: bad-free /tmp/hw/bad_free.c:7 in main
+==216685==ABORTING

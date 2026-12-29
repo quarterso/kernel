@@ -1,0 +1,32 @@
+graph: { title: "tasks.c"
+node: { title: "tasks.c:conv" label: "conv\ntasks.c:9:15\n16 bytes (static)" }
+node: { title: "tasks.c:fmt" label: "fmt\ntasks.c:10:15\n144 bytes (static)" }
+edge: { sourcename: "tasks.c:fmt" targetname: "tasks.c:conv" label: "tasks.c:10:54" }
+node: { title: "uart_task" label: "uart_task\ntasks.c:11:9\n48 bytes (static)" }
+edge: { sourcename: "uart_task" targetname: "tasks.c:fmt" label: "tasks.c:11:52" }
+node: { title: "tasks.c:d6" label: "d6\ntasks.c:14:15\n16 bytes (static)" }
+node: { title: "tasks.c:d5" label: "d5\ntasks.c:15:15\n64 bytes (static)" }
+edge: { sourcename: "tasks.c:d5" targetname: "tasks.c:d6" label: "tasks.c:15:61" }
+node: { title: "tasks.c:d4" label: "d4\ntasks.c:16:15\n80 bytes (static)" }
+edge: { sourcename: "tasks.c:d4" targetname: "tasks.c:d5" label: "tasks.c:16:61" }
+node: { title: "tasks.c:d3" label: "d3\ntasks.c:17:15\n96 bytes (static)" }
+edge: { sourcename: "tasks.c:d3" targetname: "tasks.c:d4" label: "tasks.c:17:61" }
+node: { title: "tasks.c:d2" label: "d2\ntasks.c:18:15\n112 bytes (static)" }
+edge: { sourcename: "tasks.c:d2" targetname: "tasks.c:d3" label: "tasks.c:18:61" }
+node: { title: "sensor_task" label: "sensor_task\ntasks.c:19:9\n112 bytes (static)" }
+edge: { sourcename: "sensor_task" targetname: "tasks.c:d2" label: "tasks.c:19:63" }
+node: { title: "fact" label: "fact\ntasks.c:22:8\n48 bytes (static)" }
+edge: { sourcename: "fact" targetname: "fact" label: "tasks.c:22:83" }
+node: { title: "parser_task" label: "parser_task\ntasks.c:23:9\n16 bytes (static)" }
+edge: { sourcename: "parser_task" targetname: "fact" label: "tasks.c:23:36" }
+node: { title: "dispatch_task" label: "dispatch_task\ntasks.c:27:9\n32 bytes (static)" }
+node: { title: "__indirect_call" label: "Indirect Call Placeholder" shape : ellipse }
+edge: { sourcename: "dispatch_task" targetname: "__indirect_call" label: "tasks.c:27:69" }
+node: { title: "logger_task" label: "logger_task\ntasks.c:31:9\n48 bytes (static)" }
+node: { title: "vendor_blob" label: "vendor_blob\ntasks.c:30:12" shape : ellipse }
+edge: { sourcename: "logger_task" targetname: "vendor_blob" label: "tasks.c:31:67" }
+node: { title: "cross_task" label: "cross_task\ntasks.c:35:9\n32 bytes (static)" }
+node: { title: "lib_work" label: "lib_work\ntasks.c:34:12" shape : ellipse }
+edge: { sourcename: "cross_task" targetname: "lib_work" label: "tasks.c:35:65" }
+node: { title: "dyn_task" label: "dyn_task\ntasks.c:38:9\n48 bytes (dynamic)" }
+}

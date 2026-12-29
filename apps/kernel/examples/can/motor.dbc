@@ -1,0 +1,14 @@
+VERSION "1.0"
+
+BU_: ECU BMS
+
+BO_ 291 Motor: 4 ECU
+ SG_ Speed : 0|16@1+ (0.25,0) [0|8000] "rpm" BMS
+ SG_ Temperature : 16|8@1- (1,0) [-40|125] "degC" BMS
+ SG_ State : 24|8@1+ (1,0) [0|255] "" BMS
+
+BO_ 512 Battery: 4 BMS
+ SG_ Voltage : 7|16@0+ (0.01,0) [0|60] "V" ECU
+ SG_ Current : 23|16@0- (0.1,0) [-400|400] "A" ECU
+
+VAL_ 291 State 0 "Stopped" 1 "Running" 255 "Not available" ;

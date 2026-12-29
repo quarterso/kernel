@@ -1,0 +1,16 @@
+ub.c:7:17: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+==217005==WARNING: invalid path to external symbolizer!
+==217005==WARNING: Failed to use and restart external symbolizer!
+    #0 0x5dc1a7696b00  (/tmp/hw/ub.clang+0x115b00) (BuildId: 6e752c7048ebcc43f3bc387cd7ff133fbfa018a3)
+    #1 0x79462da2a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #2 0x79462da2a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x5dc1a75ad364  (/tmp/hw/ub.clang+0x2c364) (BuildId: 6e752c7048ebcc43f3bc387cd7ff133fbfa018a3)
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior ub.c:7:17 
+ub.c:8:15: runtime error: shift exponent 40 is too large for 32-bit type 'int'
+    #0 0x5dc1a7696b5f  (/tmp/hw/ub.clang+0x115b5f) (BuildId: 6e752c7048ebcc43f3bc387cd7ff133fbfa018a3)
+    #1 0x79462da2a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #2 0x79462da2a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x5dc1a75ad364  (/tmp/hw/ub.clang+0x2c364) (BuildId: 6e752c7048ebcc43f3bc387cd7ff133fbfa018a3)
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior ub.c:8:15 

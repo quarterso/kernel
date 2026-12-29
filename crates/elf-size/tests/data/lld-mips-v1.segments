@@ -1,0 +1,28 @@
+
+Elf file type is EXEC (Executable file)
+Entry point 0x8000038
+There are 9 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  LOAD           0x000200 0x08000000 0x08000000 0x00038 0x00038 R   0x100
+  LOAD           0x000238 0x08000038 0x08000038 0x00354 0x00354 R E 0x100
+  LOAD           0x00058c 0x0800038c 0x0800038c 0x00033 0x00033 R   0x100
+  LOAD           0x000600 0x20000000 0x080003c0 0x00060 0x00060 R E 0x100
+  LOAD           0x000660 0x20000060 0x08000420 0x00008 0x00008 RW  0x100
+  LOAD           0x000670 0x20000070 0x20000070 0x00008 0x004d8 RW  0x100
+  GNU_STACK      0x000000 0x00000000 0x00000000 0x00000 0x00000 RW  0
+  REGINFO        0x000220 0x08000020 0x08000020 0x00018 0x00018 R   0x4
+  ABIFLAGS       0x000208 0x08000008 0x08000008 0x00018 0x00018 R   0x8
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .boot .MIPS.abiflags .reginfo 
+   01     .text 
+   02     .rodata 
+   03     .fast 
+   04     .data 
+   05     .got .bss .stack 
+   06     
+   07     .reginfo 
+   08     .MIPS.abiflags 

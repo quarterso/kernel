@@ -1,0 +1,44 @@
+4
+Process:         leak2 [74786]
+Path:            /private/tmp/*/leak2
+Load Address:    0x10277c000
+Identifier:      leak2
+Version:         0
+Code Type:       ARM64
+Platform:        macOS
+Parent Process:  leaks [74785]
+Target Type:     live task
+
+Date/Time:       2026-12-13 11:58:40.126 -0800
+Launch Time:     2026-12-13 11:58:40.123 -0800
+OS Version:      macOS 27.2.1 (26B131)
+Report Version:  7
+Analysis Tool:   /usr/bin/leaks
+
+Physical footprint:         2656K
+Physical footprint (peak):  2656K
+Idle exit:                  untracked
+----
+
+leaks Report Version: 4.0, multi-line stacks
+Process 74786: 187 nodes malloced for 30 KB
+Process 74786: 2 leaks for 80 total leaked bytes.
+
+STACK OF 1 INSTANCE OF 'ROOT LEAK: <malloc in make>':
+3   dyld                                  0x188580d7c start + 6652
+2   leak2                                 0x10277c480 main + 32  leak2.c:11
+1   leak2                                 0x10277c4e4 make + 28  leak2.c:5
+0   libsystem_malloc.dylib                0x189f8089c _malloc_zone_malloc_instrumented_or_legacy + 152 
+====
+    1 (48 bytes) ROOT LEAK: <malloc in make 0x7824c08000> [48]
+
+STACK OF 1 INSTANCE OF 'ROOT LEAK: <malloc in make>':
+3   dyld                                  0x188580d7c start + 6652
+2   leak2                                 0x10277c488 main + 40  leak2.c:11
+1   leak2                                 0x10277c4e4 make + 28  leak2.c:5
+0   libsystem_malloc.dylib                0x189f8089c _malloc_zone_malloc_instrumented_or_legacy + 152 
+====
+    1 (32 bytes) ROOT LEAK: <malloc in make 0x7824c0c000> [32]
+
+
+

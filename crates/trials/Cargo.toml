@@ -1,0 +1,12 @@
+[package]
+name = "quarter-trials"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+description = "The tests of a project as a list: finds its test tools, runs them, and says which passed, which did not, and where."
+
+[dependencies]
+quarter-cdev = { path = "../cdev" }
+serde_json = { workspace = true }
+toml = "1"

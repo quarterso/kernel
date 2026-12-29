@@ -1,0 +1,984 @@
+### clang ### count has not been declared here
+main.c:1:25: error: use of undeclared identifier 'count'
+    1 | int main(void) { return count; }
+      |                         ^~~~~
+1 error generated.
+### clang ### area is called before the compiler has seen it
+main.c:1:25: error: call to undeclared function 'area'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    1 | int main(void) { return area(2); }
+      |                         ^
+1 error generated.
+### clang ### malloc needs its header
+main.c:1:28: error: call to undeclared library function 'malloc' with type 'void *(unsigned long)'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    1 | int main(void) { char *p = malloc(3); return p == 0; }
+      |                            ^
+main.c:1:28: note: include the header <stdlib.h> or explicitly provide a declaration for 'malloc'
+1 error generated.
+### clang ### uint32_t needs its header
+main.c:1:18: error: use of undeclared identifier 'uint32_t'
+    1 | int main(void) { uint32_t x = 0; return x; }
+      |                  ^~~~~~~~
+main.c:1:41: error: use of undeclared identifier 'x'
+    1 | int main(void) { uint32_t x = 0; return x; }
+      |                                         ^
+2 errors generated.
+### clang ### list_t is not a type the compiler knows
+main.c:1:7: error: unknown type name 'list_t'
+    1 | int f(list_t *x);
+      |       ^
+1 error generated.
+### clang ### The file list.h was not found
+main.c:1:10: fatal error: 'list.h' file not found
+    1 | #include "list.h"
+      |          ^~~~~~~~
+1 error generated.
+### clang ### A semicolon is missing
+main.c:1:27: error: expected ';' at end of declaration
+    1 | int main(void) { int a = 1
+      |                           ^
+      |                           ;
+1 error generated.
+### clang ### A semicolon is missing
+main.c:1:20: error: expected ';' after struct
+    1 | struct p { int x; }
+      |                    ^
+      |                    ;
+1 error generated.
+### clang ### One closing brace too many
+main.c:2:1: error: extraneous closing brace ('}')
+    2 | }
+      | ^
+1 error generated.
+### clang ### A closing brace is missing
+main.c:1:38: error: expected '}'
+    1 | int main(void) { if (1) { return 0; }
+      |                                      ^
+main.c:1:16: note: to match this '{'
+    1 | int main(void) { if (1) { return 0; }
+      |                ^
+1 error generated.
+### clang ### A closing parenthesis is missing
+main.c:2:28: error: expected ')'
+    2 | int main(void) { return f(1; }
+      |                            ^
+main.c:2:26: note: to match this '('
+    2 | int main(void) { return f(1; }
+      |                          ^
+1 error generated.
+### clang ### A quote is never closed
+main.c:2:23: warning: missing terminating '"' character [-Winvalid-pp-token]
+    2 | int main(void) { puts("hi); return 0; }
+      |                       ^
+main.c:2:23: error: expected expression
+main.c:2:40: error: expected ';' after expression
+    2 | int main(void) { puts("hi); return 0; }
+      |                                        ^
+      |                                        ;
+main.c:2:40: error: expected '}'
+main.c:2:16: note: to match this '{'
+    2 | int main(void) { puts("hi); return 0; }
+      |                ^
+1 warning and 3 errors generated.
+### clang ### A name was expected here
+main.c:2:1: error: expected identifier or '('
+    2 | { return 0; }
+      | ^
+1 error generated.
+### clang ### A value was expected here
+main.c:1:30: error: expected expression
+    1 | int main(void) { int a = 1 + ; return a; }
+      |                              ^
+1 error generated.
+### clang ### f is declared in two different ways
+main.c:2:6: error: conflicting types for 'f'
+    2 | long f(int a) { return a; }
+      |      ^
+main.c:1:5: note: previous declaration is here
+    1 | int f(int);
+      |     ^
+1 error generated.
+### clang ### f is static here but not where it was declared first
+main.c:2:12: error: static declaration of 'f' follows non-static declaration
+    2 | static int f(void) { return 1; }
+      |            ^
+main.c:1:5: note: previous declaration is here
+    1 | int f(void);
+      |     ^
+1 error generated.
+### clang ### a is defined twice
+main.c:1:33: error: redefinition of 'a'
+    1 | int main(void) { int a = 1; int a = 2; return a; }
+      |                                 ^
+main.c:1:22: note: previous definition is here
+    1 | int main(void) { int a = 1; int a = 2; return a; }
+      |                      ^
+1 error generated.
+### clang ### main must return int
+main.c:1:1: error: 'main' must return 'int'
+    1 | void main(void) { }
+      | ^~~~
+      | int
+1 error generated.
+### clang ### A type is missing
+main.c:1:8: error: type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+    1 | static x = 3;
+      | ~~~~~~ ^
+      | int
+1 error generated.
+### clang ### Some path reaches the end without a return
+main.c:1:33: warning: non-void function does not return a value in all control paths [-Wreturn-type]
+    1 | int f(int a) { if (a) return 1; }
+      |                                 ^
+1 warning generated.
+### clang ### f must return a value here
+main.c:1:15: error: non-void function 'f' should return a value [-Wreturn-mismatch]
+    1 | int f(void) { return; }
+      |               ^
+1 error generated.
+### clang ### f is void and cannot return a value
+main.c:1:16: error: void function 'f' should not return a value [-Wreturn-mismatch]
+    1 | void f(void) { return 3; }
+      |                ^      ~
+1 error generated.
+### clang ### missing an argument
+main.c:2:28: error: too few arguments to function call, expected 2, have 1
+    2 | int main(void) { return f(1); }
+      |                         ~  ^
+main.c:1:5: note: 'f' declared here
+    1 | int f(int a, int b);
+      |     ^ ~~~~~~~~~~~~
+1 error generated.
+### clang ### an argument too many
+main.c:2:30: error: too many arguments to function call, expected single argument 'a', have 2 arguments
+    2 | int main(void) { return f(1, 2); }
+      |                         ~    ^
+main.c:1:5: note: 'f' declared here
+    1 | int f(int a);
+      |     ^ ~~~~~
+1 error generated.
+### clang ### This is not a function, but it is called like one
+main.c:1:37: error: called object type 'int' is not a function or function pointer
+    1 | int main(void) { int a = 2; return a(3); }
+      |                                    ~^
+1 error generated.
+### clang ### The two pointers point to different types
+main.c:1:37: warning: incompatible pointer types initializing 'int *' with an expression of type 'double *' [-Wincompatible-pointer-types]
+    1 | int main(void) { double d = 1; int *p = &d; return *p; }
+      |                                     ^   ~~
+1 warning generated.
+### clang ### The two pointers point to different types
+main.c:2:32: warning: incompatible pointer types passing 'char *' to parameter of type 'int *' [-Wincompatible-pointer-types]
+    2 | int main(void) { char c = 1; f(&c); return 0; }
+      |                                ^~
+main.c:1:13: note: passing argument to parameter 'p' here
+    1 | void f(int *p);
+      |             ^
+1 warning generated.
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/bin/x86_64-linux-gnu-ld.bfd: DWARF error: mangled line number section (bad file number)
+/tmp/main-91b38d.o: in function `main':
+/home/student/asgn1/main.c:2:(.text+0xc): undefined reference to `f'
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+### clang ### A number is used where an address is needed
+main.c:1:34: error: incompatible integer to pointer conversion initializing 'int *' with an expression of type 'int'; take the address with & [-Wint-conversion]
+    1 | int main(void) { int a = 2; int *p = a; return *p; }
+      |                                  ^   ~
+      |                                      &
+1 error generated.
+### clang ### An address is used where a number is needed
+main.c:1:22: error: incompatible pointer to integer conversion initializing 'int' with an expression of type 'char[2]' [-Wint-conversion]
+    1 | int main(void) { int a = "x"; return a; }
+      |                      ^   ~~~
+1 error generated.
+### clang ### * needs a pointer, and this is int
+main.c:1:36: error: indirection requires pointer operand ('int' invalid)
+    1 | int main(void) { int a = 2; return *a; }
+      |                                    ^~
+1 error generated.
+### clang ### [ ] is used on something that is not an array
+main.c:1:37: error: subscripted value is not an array, pointer, or vector
+    1 | int main(void) { int a = 2; return a[0]; }
+      |                                    ~^~
+1 error generated.
+### clang ### Use -> here, not .
+main.c:2:30: error: member reference type 'struct p *' is a pointer; did you mean to use '->'?
+    2 | int f(struct p *q) { return q.x; }
+      |                             ~^
+      |                              ->
+1 error generated.
+### clang ### Use . here, not ->
+main.c:2:29: error: member reference type 'struct p' is not a pointer; did you mean to use '.'?
+    2 | int f(struct p q) { return q->x; }
+      |                            ~^~
+      |                             .
+1 error generated.
+### clang ### struct p has no field y
+main.c:2:30: error: no member named 'y' in 'struct p'
+    2 | int f(struct p q) { return q.y; }
+      |                            ~ ^
+1 error generated.
+### clang ### The left side of the . is not a struct
+main.c:1:37: error: member reference base type 'int' is not a structure or union
+    1 | int main(void) { int a = 1; return a.x; }
+      |                                    ~^~
+1 error generated.
+### clang ### The compiler has not seen what is inside struct node
+main.c:2:33: error: incomplete definition of type 'struct node'
+    2 | int f(struct node *n) { return n->v; }
+      |                                ~^
+main.c:1:8: note: forward declaration of 'struct node'
+    1 | struct node;
+      |        ^
+1 error generated.
+### clang ### These two values cannot be combined like this
+main.c:2:45: error: invalid operands to binary expression ('struct p' and 'int')
+    2 | int main(void) { struct p a = {1}; return a + 1; }
+      |                                           ~ ^ ~
+1 error generated.
+### clang ### An array cannot be assigned with =
+main.c:1:31: error: array type 'char[4]' is not assignable
+    1 | int main(void) { char s[4]; s = "abc"; return s[0]; }
+      |                             ~ ^
+1 error generated.
+### clang ### The left side cannot be changed
+main.c:1:35: error: expression is not assignable
+    1 | int main(void) { int a = 1; a + 1 = 2; return a; }
+      |                             ~~~~~ ^
+1 error generated.
+### clang ### n is const and cannot be changed
+main.c:1:37: error: cannot assign to variable 'n' with const-qualified type 'const int'
+    1 | int main(void) { const int n = 1; n = 2; return n; }
+      |                                   ~ ^
+main.c:1:28: note: variable 'n' declared const here
+    1 | int main(void) { const int n = 1; n = 2; return n; }
+      |                  ~~~~~~~~~~^~~~~
+1 error generated.
+### clang ### This memory is const and cannot be changed
+main.c:1:42: error: read-only variable is not assignable
+    1 | int main(void) { const char *s = "a"; *s = 'b'; return 0; }
+      |                                       ~~ ^
+1 error generated.
+### clang ### A const promise is lost here
+main.c:1:45: warning: initializing 'char *' with an expression of type 'const char *' discards qualifiers [-Wincompatible-pointer-types-discards-qualifiers]
+    1 | int main(void) { const char *s = "a"; char *t = s; return *t; }
+      |                                             ^   ~
+1 warning generated.
+### clang ### does not match
+main.c:2:45: warning: format specifies type 'int' but the argument has type 'long' [-Wformat]
+    2 | int main(void) { long n = 1; printf("%d\n", n); return 0; }
+      |                                      ~~     ^
+      |                                      %ld
+1 warning generated.
+### clang ### The format asks for more values than it gets
+main.c:2:30: warning: more '%' conversions than data arguments [-Wformat-insufficient-args]
+    2 | int main(void) { printf("%d %d\n", 1); return 0; }
+      |                             ~^
+1 warning generated.
+### clang ### There are more values than % places
+main.c:2:36: warning: data argument not used by format string [-Wformat-extra-args]
+    2 | int main(void) { printf("%d\n", 1, 2); return 0; }
+      |                         ~~~~~~     ^
+1 warning generated.
+### clang ### The format should be fixed text
+main.c:2:45: warning: format string is not a string literal (potentially insecure) [-Wformat-security]
+    2 | int main(int c, char **v) { (void)c; printf(v[0]); return 0; }
+      |                                             ^~~~
+main.c:2:45: note: treat the string as an argument to avoid this
+    2 | int main(int c, char **v) { (void)c; printf(v[0]); return 0; }
+      |                                             ^
+      |                                             "%s", 
+1 warning generated.
+### clang ### printf does not know this %
+main.c:2:27: warning: invalid conversion specifier 'y' [-Wformat-invalid-specifier]
+    2 | int main(void) { printf("%y\n", 1); return 0; }
+      |                          ~^
+1 warning generated.
+### clang ### sum is read before it has a value
+main.c:1:34: warning: variable 'sum' is uninitialized when used here [-Wuninitialized]
+    1 | int main(void) { int sum; return sum; }
+      |                                  ^~~
+main.c:1:25: note: initialize the variable 'sum' to silence this warning
+    1 | int main(void) { int sum; return sum; }
+      |                         ^
+      |                          = 0
+1 warning generated.
+### clang ### sum is read before it has a value
+main.c:1:51: warning: variable 'sum' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+    1 | int main(int c, char **v) { int sum; (void)v; if (c > 1) sum = 2; return sum; }
+      |                                                   ^~~~~
+main.c:1:74: note: uninitialized use occurs here
+    1 | int main(int c, char **v) { int sum; (void)v; if (c > 1) sum = 2; return sum; }
+      |                                                                          ^~~
+main.c:1:47: note: remove the 'if' if its condition is always true
+    1 | int main(int c, char **v) { int sum; (void)v; if (c > 1) sum = 2; return sum; }
+      |                                               ^~~~~~~~~~
+main.c:1:36: note: initialize the variable 'sum' to silence this warning
+    1 | int main(int c, char **v) { int sum; (void)v; if (c > 1) sum = 2; return sum; }
+      |                                    ^
+      |                                     = 0
+1 warning generated.
+### clang ### n is never used
+main.c:1:22: warning: unused variable 'n' [-Wunused-variable]
+    1 | int main(void) { int n = 2; return 0; }
+      |                      ^
+1 warning generated.
+### clang ### n gets a value that nobody reads
+main.c:1:22: warning: variable 'n' set but not used [-Wunused-but-set-variable]
+    1 | int main(void) { int n; n = 2; return 0; }
+      |                      ^
+1 warning generated.
+### clang ### The parameter b is never used
+main.c:1:18: warning: unused parameter 'b' [-Wunused-parameter]
+    1 | int f(int a, int b) { return a; }
+      |                  ^
+1 warning generated.
+### clang ### helper is never used
+main.c:1:12: warning: unused function 'helper' [-Wunused-function]
+    1 | static int helper(void) { return 1; }
+      |            ^~~~~~
+1 warning generated.
+### clang ### This line does nothing
+main.c:1:31: warning: equality comparison result unused [-Wunused-comparison]
+    1 | int main(void) { int a = 1; a == 2; return a; }
+      |                             ~~^~~~
+main.c:1:31: note: use '=' to turn this equality comparison into an assignment
+    1 | int main(void) { int a = 1; a == 2; return a; }
+      |                               ^~
+      |                               =
+1 warning generated.
+### clang ### = sets a value, == compares
+main.c:1:35: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+    1 | int main(void) { int a = 1; if (a = 2) return 1; return a; }
+      |                                 ~~^~~
+main.c:1:35: note: place parentheses around the assignment to silence this warning
+    1 | int main(void) { int a = 1; if (a = 2) return 1; return a; }
+      |                                   ^  
+      |                                 (    )
+main.c:1:35: note: use '==' to turn this assignment into an equality comparison
+    1 | int main(void) { int a = 1; if (a = 2) return 1; return a; }
+      |                                   ^
+      |                                   ==
+1 warning generated.
+### clang ### == does not compare text
+main.c:1:50: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+    1 | int main(int c, char **v) { (void)c; return v[0] == "x"; }
+      |                                                  ^  ~~~
+1 warning generated.
+### clang ### A signed and an unsigned number are compared
+main.c:2:61: warning: comparison of integers of different signs: 'int' and 'size_t' (aka 'unsigned long') [-Wsign-compare]
+    2 | int main(void) { size_t n = 3; int k = 0; for (int i = 0; i < n; i++) k++; return k; }
+      |                                                           ~ ^ ~
+1 warning generated.
+### clang ### This divides by zero
+main.c:1:38: warning: division by zero is undefined [-Wdivision-by-zero]
+    1 | int main(void) { int a = 1; return a / 0; }
+      |                                      ^ ~
+1 warning generated.
+### clang ### The result does not fit
+main.c:1:37: warning: overflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]
+    1 | int main(void) { int a = 2147483647 + 1; return a; }
+      |                          ~~~~~~~~~~~^~~
+1 warning generated.
+### clang ### Index 4 is past the end of the array
+main.c:1:34: warning: array index 4 is past the end of the array (that has type 'int[4]') [-Warray-bounds]
+    1 | int main(void) { int a[4] = {0}; a[4] = 1; return a[0]; }
+      |                                  ^ ~
+main.c:1:18: note: array 'a' declared here
+    1 | int main(void) { int a[4] = {0}; a[4] = 1; return a[0]; }
+      |                  ^
+1 warning generated.
+### clang ### There are more values than places
+main.c:1:36: warning: excess elements in array initializer [-Wexcess-initializers]
+    1 | int main(void) { int a[2] = {1, 2, 3}; return a[0]; }
+      |                                    ^
+1 warning generated.
+### clang ### This returns the address of a local variable
+main.c:1:35: warning: address of stack memory associated with local variable 'a' returned [-Wreturn-stack-address]
+    1 | int *f(void) { int a = 1; return &a; }
+      |                                   ^
+1 warning generated.
+### clang ### sizeof gives the size of a pointer here
+main.c:1:37: warning: sizeof on array function parameter will return size of 'int *' instead of 'int[4]' [-Wsizeof-array-argument]
+    1 | int f(int a[4]) { return (int)sizeof(a); }
+      |                                     ^
+main.c:1:11: note: declared here
+    1 | int f(int a[4]) { return (int)sizeof(a); }
+      |           ^
+1 warning generated.
+### clang ### Single quotes hold one character
+main.c:1:26: warning: multi-character character constant [-Wmultichar]
+    1 | int main(void) { int a = 'ab'; return a; }
+      |                          ^
+1 warning generated.
+### clang ### This break is not inside a loop or a switch
+main.c:1:18: error: 'break' statement not in loop or switch statement
+    1 | int main(void) { break; return 0; }
+      |                  ^
+1 error generated.
+### clang ### This continue is not inside a loop
+main.c:1:18: error: 'continue' statement not in loop statement
+    1 | int main(void) { continue; return 0; }
+      |                  ^
+1 error generated.
+### clang ### Two cases have the same value
+main.c:1:74: error: duplicate case value '1'
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: return 1; case 1: return 2; } return 0; }
+      |                                                                          ^
+main.c:1:56: note: previous case defined here
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: return 1; case 1: return 2; } return 0; }
+      |                                                        ^
+1 error generated.
+### clang ### This case runs on into the next one
+main.c:1:66: warning: unannotated fall-through between switch labels [-Wimplicit-fallthrough]
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: c = 4; case 2: c = 3; } return c; }
+      |                                                                  ^
+main.c:1:66: note: insert '__attribute__((fallthrough));' to silence this warning
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: c = 4; case 2: c = 3; } return c; }
+      |                                                                  ^
+      |                                                                  __attribute__((fallthrough)); 
+main.c:1:66: note: insert 'break;' to avoid fall-through
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: c = 4; case 2: c = 3; } return c; }
+      |                                                                  ^
+      |                                                                  break; 
+1 warning generated.
+### clang ### A semicolon ends this before its body
+main.c:1:48: warning: if statement has empty body [-Wempty-body]
+    1 | int main(int c, char **v) { (void)v; if (c > 1);
+      |                                                ^
+main.c:1:48: note: put the semicolon on a separate line to silence this warning
+1 warning generated.
+### clang ### This line looks like it is inside, but it is not
+main.c:5:9: warning: misleading indentation; statement is not part of the previous 'if' [-Wmisleading-indentation]
+    5 |         c = 3;
+      |         ^
+main.c:3:5: note: previous statement is here
+    3 |     if (c > 1)
+      |     ^
+1 warning generated.
+### clang ### This function calls itself forever
+main.c:1:14: warning: all paths through this function will call itself [-Winfinite-recursion]
+    1 | int f(int a) { return f(a + 1); }
+      |              ^
+1 warning generated.
+### clang ### An #if has no #endif
+main.c:1:2: error: unterminated conditional directive
+    1 | #ifndef A_H
+      |  ^
+1 error generated.
+### clang ### The word after # is not one the compiler knows
+main.c:1:2: error: invalid preprocessing directive
+    1 | #inclde <stdio.h>
+      |  ^
+1 error generated.
+### clang ### #include needs a file name in quotes or < >
+main.c:1:10: error: expected "FILENAME" or <FILENAME>
+    1 | #include stdio.h
+      |          ^
+1 error generated.
+### clang ### This file has no code
+main.c:1:15: warning: ISO C requires a translation unit to contain at least one declaration [-Wempty-translation-unit]
+    1 | // nothing yet
+      |               ^
+1 warning generated.
+/usr/bin/x86_64-linux-gnu-ld.bfd: /lib/x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+### clang ### The math library is not linked
+/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/main-1fa7dd.o: in function `main':
+/home/student/asgn1/main.c:2:(.text+0xe): undefined reference to `pow'
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+### clang ### list_push is used but never defined
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/bin/x86_64-linux-gnu-ld.bfd: DWARF error: mangled line number section (bad file number)
+/tmp/main-8cb4e7.o: in function `main':
+/home/student/asgn1/main.c:2:(.text+0x6): undefined reference to `list_push'
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+### clang ### No main function was linked
+/usr/bin/x86_64-linux-gnu-ld.bfd: /lib/x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+### gcc ### count has not been declared here
+main.c: In function ‘main’:
+main.c:1:25: error: ‘count’ undeclared (first use in this function)
+    1 | int main(void) { return count; }
+      |                         ^~~~~
+main.c:1:25: note: each undeclared identifier is reported only once for each function it appears in
+### gcc ### area is called before the compiler has seen it
+main.c: In function ‘main’:
+main.c:1:25: error: implicit declaration of function ‘area’ [-Wimplicit-function-declaration]
+    1 | int main(void) { return area(2); }
+      |                         ^~~~
+### gcc ### malloc needs its header
+main.c: In function ‘main’:
+main.c:1:28: error: implicit declaration of function ‘malloc’ [-Wimplicit-function-declaration]
+    1 | int main(void) { char *p = malloc(3); return p == 0; }
+      |                            ^~~~~~
+main.c:1:1: note: include ‘<stdlib.h>’ or provide a declaration of ‘malloc’
+  +++ |+#include <stdlib.h>
+    1 | int main(void) { char *p = malloc(3); return p == 0; }
+main.c:1:28: warning: incompatible implicit declaration of built-in function ‘malloc’ [-Wbuiltin-declaration-mismatch]
+    1 | int main(void) { char *p = malloc(3); return p == 0; }
+      |                            ^~~~~~
+main.c:1:28: note: include ‘<stdlib.h>’ or provide a declaration of ‘malloc’
+### gcc ### uint32_t needs its header
+main.c: In function ‘main’:
+main.c:1:18: error: unknown type name ‘uint32_t’
+    1 | int main(void) { uint32_t x = 0; return x; }
+      |                  ^~~~~~~~
+main.c:1:1: note: ‘uint32_t’ is defined in header ‘<stdint.h>’; this is probably fixable by adding ‘#include <stdint.h>’
+  +++ |+#include <stdint.h>
+    1 | int main(void) { uint32_t x = 0; return x; }
+### gcc ### list_t is not a type the compiler knows
+main.c:1:7: error: unknown type name ‘list_t’
+    1 | int f(list_t *x);
+      |       ^~~~~~
+### gcc ### The file list.h was not found
+main.c:1:10: fatal error: list.h: No such file or directory
+    1 | #include "list.h"
+      |          ^~~~~~~~
+compilation terminated.
+### gcc ### A semicolon is missing
+main.c: In function ‘main’:
+main.c:2:2: error: expected ‘,’ or ‘;’ before ‘return’
+    2 |  return a; }
+      |  ^~~~~~
+main.c:1:22: warning: unused variable ‘a’ [-Wunused-variable]
+    1 | int main(void) { int a = 1
+      |                      ^
+### gcc ### A semicolon is missing
+main.c:2:1: error: expected ‘;’, identifier or ‘(’ before ‘int’
+    2 | int main(void) { return 0; }
+      | ^~~
+### gcc ### One closing brace too many
+main.c:2:1: error: expected identifier or ‘(’ before ‘}’ token
+    2 | }
+      | ^
+### gcc ### A closing brace is missing
+main.c: In function ‘main’:
+main.c:1:1: error: expected declaration or statement at end of input
+    1 | int main(void) { if (1) { return 0; }
+      | ^~~
+### gcc ### A closing parenthesis is missing
+main.c: In function ‘main’:
+main.c:2:28: error: expected ‘)’ before ‘;’ token
+    2 | int main(void) { return f(1; }
+      |                          ~ ^
+      |                            )
+main.c:2:29: error: expected ‘;’ before ‘}’ token
+    2 | int main(void) { return f(1; }
+      |                             ^~
+      |                             ;
+### gcc ### A quote is never closed
+main.c: In function ‘main’:
+main.c:2:23: warning: missing terminating " character
+    2 | int main(void) { puts("hi); return 0; }
+      |                       ^
+main.c:2:23: error: missing terminating " character
+    2 | int main(void) { puts("hi); return 0; }
+      |                       ^~~~~~~~~~~~~~~~~
+main.c:2:1: error: expected expression at end of input
+    2 | int main(void) { puts("hi); return 0; }
+      | ^~~
+main.c:2:1: error: expected declaration or statement at end of input
+### gcc ### This else has no if
+main.c: In function ‘main’:
+main.c:1:45: warning: suggest braces around empty body in an ‘if’ statement [-Wempty-body]
+    1 | int main(int n, char **v) { (void)v; if (n) ; n = 1; else n = 2; return n; }
+      |                                             ^
+main.c:1:54: error: ‘else’ without a previous ‘if’
+    1 | int main(int n, char **v) { (void)v; if (n) ; n = 1; else n = 2; return n; }
+      |                                                      ^~~~
+### gcc ### A name was expected here
+main.c:2:1: error: expected identifier or ‘(’ before ‘{’ token
+    2 | { return 0; }
+      | ^
+### gcc ### A value was expected here
+main.c: In function ‘main’:
+main.c:1:30: error: expected expression before ‘;’ token
+    1 | int main(void) { int a = 1 + ; return a; }
+      |                              ^
+### gcc ### f is declared in two different ways
+main.c:2:6: error: conflicting types for ‘f’; have ‘long int(int)’
+    2 | long f(int a) { return a; }
+      |      ^
+main.c:1:5: note: previous declaration of ‘f’ with type ‘int(int)’
+    1 | int f(int);
+      |     ^
+### gcc ### f is static here but not where it was declared first
+main.c:2:12: error: static declaration of ‘f’ follows non-static declaration
+    2 | static int f(void) { return 1; }
+      |            ^
+main.c:1:5: note: previous declaration of ‘f’ with type ‘int(void)’
+    1 | int f(void);
+      |     ^
+### gcc ### a is defined twice
+main.c: In function ‘main’:
+main.c:1:33: error: redefinition of ‘a’
+    1 | int main(void) { int a = 1; int a = 2; return a; }
+      |                                 ^
+main.c:1:22: note: previous definition of ‘a’ with type ‘int’
+    1 | int main(void) { int a = 1; int a = 2; return a; }
+      |                      ^
+### gcc ### main must return int
+main.c:1:6: warning: return type of ‘main’ is not ‘int’ [-Wmain]
+    1 | void main(void) { }
+      |      ^~~~
+### gcc ### A type is missing
+main.c:1:8: error: type defaults to ‘int’ in declaration of ‘x’ [-Wimplicit-int]
+    1 | static x = 3;
+      |        ^
+### gcc ### Some path reaches the end without a return
+main.c: In function ‘f’:
+main.c:1:33: warning: control reaches end of non-void function [-Wreturn-type]
+    1 | int f(int a) { if (a) return 1; }
+      |                                 ^
+### gcc ### This return needs a value
+main.c: In function ‘f’:
+main.c:1:15: error: ‘return’ with no value, in function returning non-void [-Wreturn-mismatch]
+    1 | int f(void) { return; }
+      |               ^~~~~~
+main.c:1:5: note: declared here
+    1 | int f(void) { return; }
+      |     ^
+### gcc ### A void function cannot return a value
+main.c: In function ‘f’:
+main.c:1:23: error: ‘return’ with a value, in function returning void [-Wreturn-mismatch]
+    1 | void f(void) { return 3; }
+      |                       ^
+main.c:1:6: note: declared here
+    1 | void f(void) { return 3; }
+      |      ^
+### gcc ### missing an argument
+main.c: In function ‘main’:
+main.c:2:25: error: too few arguments to function ‘f’; expected 2, have 1
+    2 | int main(void) { return f(1); }
+      |                         ^
+main.c:1:5: note: declared here
+    1 | int f(int a, int b);
+      |     ^
+### gcc ### an argument too many
+main.c: In function ‘main’:
+main.c:2:25: error: too many arguments to function ‘f’; expected 1, have 2
+    2 | int main(void) { return f(1, 2); }
+      |                         ^    ~
+main.c:1:5: note: declared here
+    1 | int f(int a);
+      |     ^
+### gcc ### This is not a function, but it is called like one
+main.c: In function ‘main’:
+main.c:1:36: error: called object ‘a’ is not a function or function pointer
+    1 | int main(void) { int a = 2; return a(3); }
+      |                                    ^
+main.c:1:22: note: declared here
+    1 | int main(void) { int a = 2; return a(3); }
+      |                      ^
+### gcc ### The two pointers point to different types
+main.c: In function ‘main’:
+main.c:1:41: error: initialization of ‘int *’ from incompatible pointer type ‘double *’ [-Wincompatible-pointer-types]
+    1 | int main(void) { double d = 1; int *p = &d; return *p; }
+      |                                         ^
+### gcc ### The two pointers point to different types
+main.c: In function ‘main’:
+main.c:2:32: error: passing argument 1 of ‘f’ from incompatible pointer type [-Wincompatible-pointer-types]
+    2 | int main(void) { char c = 1; f(&c); return 0; }
+      |                                ^~
+      |                                |
+      |                                char *
+main.c:1:13: note: expected ‘int *’ but argument is of type ‘char *’
+    1 | void f(int *p);
+      |        ~~~~~^
+### gcc ### A number is used where an address is needed
+main.c: In function ‘main’:
+main.c:1:38: error: initialization of ‘int *’ from ‘int’ makes pointer from integer without a cast [-Wint-conversion]
+    1 | int main(void) { int a = 2; int *p = a; return *p; }
+      |                                      ^
+### gcc ### An address is used where a number is needed
+main.c: In function ‘main’:
+main.c:1:26: error: initialization of ‘int’ from ‘char *’ makes integer from pointer without a cast [-Wint-conversion]
+    1 | int main(void) { int a = "x"; return a; }
+      |                          ^~~
+### gcc ### * needs a pointer, and this is int
+main.c: In function ‘main’:
+main.c:1:36: error: invalid type argument of unary ‘*’ (have ‘int’)
+    1 | int main(void) { int a = 2; return *a; }
+      |                                    ^~
+### gcc ### [ ] is used on something that is not an array
+main.c: In function ‘main’:
+main.c:1:37: error: subscripted value is neither array nor pointer nor vector
+    1 | int main(void) { int a = 2; return a[0]; }
+      |                                     ^
+main.c:1:22: warning: variable ‘a’ set but not used [-Wunused-but-set-variable]
+    1 | int main(void) { int a = 2; return a[0]; }
+      |                      ^
+### gcc ### Use -> here, not .
+main.c: In function ‘f’:
+main.c:2:30: error: ‘q’ is a pointer; did you mean to use ‘->’?
+    2 | int f(struct p *q) { return q.x; }
+      |                              ^
+      |                              ->
+main.c:2:17: warning: parameter ‘q’ set but not used [-Wunused-but-set-parameter]
+    2 | int f(struct p *q) { return q.x; }
+      |       ~~~~~~~~~~^
+### gcc ### Use . here, not ->
+main.c: In function ‘f’:
+main.c:2:29: error: invalid type argument of ‘->’ (have ‘struct p’)
+    2 | int f(struct p q) { return q->x; }
+      |                             ^~
+### gcc ### struct p has no field y
+main.c: In function ‘f’:
+main.c:2:29: error: ‘struct p’ has no member named ‘y’
+    2 | int f(struct p q) { return q.y; }
+      |                             ^
+main.c:2:16: warning: parameter ‘q’ set but not used [-Wunused-but-set-parameter]
+    2 | int f(struct p q) { return q.y; }
+      |       ~~~~~~~~~^
+### gcc ### The left side of the . is not a struct
+main.c: In function ‘main’:
+main.c:1:37: error: request for member ‘x’ in something not a structure or union
+    1 | int main(void) { int a = 1; return a.x; }
+      |                                     ^
+main.c:1:22: warning: variable ‘a’ set but not used [-Wunused-but-set-variable]
+    1 | int main(void) { int a = 1; return a.x; }
+      |                      ^
+### gcc ### The compiler has not seen what is inside struct node
+main.c: In function ‘f’:
+main.c:2:33: error: invalid use of undefined type ‘struct node’
+    2 | int f(struct node *n) { return n->v; }
+      |                                 ^~
+### gcc ### These two values cannot be combined like this
+main.c: In function ‘main’:
+main.c:2:45: error: invalid operands to binary + (have ‘struct p’ and ‘int’)
+    2 | int main(void) { struct p a = {1}; return a + 1; }
+      |                                             ^
+### gcc ### An array cannot be assigned with =
+main.c: In function ‘main’:
+main.c:1:31: error: assignment to expression with array type
+    1 | int main(void) { char s[4]; s = "abc"; return s[0]; }
+      |                               ^
+### gcc ### The left side cannot be changed
+main.c: In function ‘main’:
+main.c:1:35: error: lvalue required as left operand of assignment
+    1 | int main(void) { int a = 1; a + 1 = 2; return a; }
+      |                                   ^
+### gcc ### n is const and cannot be changed
+main.c: In function ‘main’:
+main.c:1:37: error: assignment of read-only variable ‘n’
+    1 | int main(void) { const int n = 1; n = 2; return n; }
+      |                                     ^
+### gcc ### This memory is const and cannot be changed
+main.c: In function ‘main’:
+main.c:1:42: error: assignment of read-only location ‘*s’
+    1 | int main(void) { const char *s = "a"; *s = 'b'; return 0; }
+      |                                          ^
+### gcc ### A const promise is lost here
+main.c: In function ‘main’:
+main.c:1:49: warning: initialization discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+    1 | int main(void) { const char *s = "a"; char *t = s; return *t; }
+      |                                                 ^
+### gcc ### does not match
+main.c: In function ‘main’:
+main.c:2:39: warning: format ‘%d’ expects argument of type ‘int’, but argument 2 has type ‘long int’ [-Wformat=]
+    2 | int main(void) { long n = 1; printf("%d\n", n); return 0; }
+      |                                      ~^     ~
+      |                                       |     |
+      |                                       int   long int
+      |                                      %ld
+### gcc ### The format asks for more values than it gets
+main.c: In function ‘main’:
+main.c:2:30: warning: format ‘%d’ expects a matching ‘int’ argument [-Wformat=]
+    2 | int main(void) { printf("%d %d\n", 1); return 0; }
+      |                             ~^
+      |                              |
+      |                              int
+### gcc ### There are more values than % places
+main.c: In function ‘main’:
+main.c:2:25: warning: too many arguments for format [-Wformat-extra-args]
+    2 | int main(void) { printf("%d\n", 1, 2); return 0; }
+      |                         ^~~~~~
+### gcc ### The format should be fixed text
+main.c: In function ‘main’:
+main.c:2:1: warning: format not a string literal and no format arguments [-Wformat-security]
+    2 | int main(int c, char **v) { (void)c; printf(v[0]); return 0; }
+      | ^~~
+### gcc ### printf does not know this %
+main.c: In function ‘main’:
+main.c:2:27: warning: unknown conversion type character ‘y’ in format [-Wformat=]
+    2 | int main(void) { printf("%y\n", 1); return 0; }
+      |                           ^
+main.c:2:25: warning: too many arguments for format [-Wformat-extra-args]
+    2 | int main(void) { printf("%y\n", 1); return 0; }
+      |                         ^~~~~~
+### gcc ### sum is read before it has a value
+main.c: In function ‘main’:
+main.c:1:34: warning: ‘sum’ is used uninitialized [-Wuninitialized]
+    1 | int main(void) { int sum; return sum; }
+      |                                  ^~~
+main.c:1:22: note: ‘sum’ was declared here
+    1 | int main(void) { int sum; return sum; }
+      |                      ^~~
+### gcc ### n is never used
+main.c: In function ‘main’:
+main.c:1:22: warning: unused variable ‘n’ [-Wunused-variable]
+    1 | int main(void) { int n = 2; return 0; }
+      |                      ^
+### gcc ### n gets a value that nobody reads
+main.c: In function ‘main’:
+main.c:1:22: warning: variable ‘n’ set but not used [-Wunused-but-set-variable]
+    1 | int main(void) { int n; n = 2; return 0; }
+      |                      ^
+### gcc ### The parameter b is never used
+main.c: In function ‘f’:
+main.c:1:18: warning: unused parameter ‘b’ [-Wunused-parameter]
+    1 | int f(int a, int b) { return a; }
+      |              ~~~~^
+### gcc ### helper is never used
+main.c:1:12: warning: ‘helper’ defined but not used [-Wunused-function]
+    1 | static int helper(void) { return 1; }
+      |            ^~~~~~
+### gcc ### This line does nothing
+main.c: In function ‘main’:
+main.c:1:31: warning: statement with no effect [-Wunused-value]
+    1 | int main(void) { int a = 1; a == 2; return a; }
+      |                             ~~^~~~
+### gcc ### = sets a value, == compares
+main.c: In function ‘main’:
+main.c:1:33: warning: suggest parentheses around assignment used as truth value [-Wparentheses]
+    1 | int main(void) { int a = 1; if (a = 2) return 1; return a; }
+      |                                 ^
+### gcc ### == does not compare text
+main.c: In function ‘main’:
+main.c:1:50: warning: comparison with string literal results in unspecified behavior [-Waddress]
+    1 | int main(int c, char **v) { (void)c; return v[0] == "x"; }
+      |                                                  ^~
+### gcc ### A signed and an unsigned number are compared
+main.c: In function ‘main’:
+main.c:2:61: warning: comparison of integer expressions of different signedness: ‘int’ and ‘size_t’ {aka ‘long unsigned int’} [-Wsign-compare]
+    2 | int main(void) { size_t n = 3; int k = 0; for (int i = 0; i < n; i++) k++; return k; }
+      |                                                             ^
+### gcc ### This comparison always has the same answer
+main.c: In function ‘main’:
+main.c:1:73: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+    1 | int main(int c, char **v) { (void)v; unsigned u = (unsigned)c; return u >= 0; }
+      |                                                                         ^~
+### gcc ### This divides by zero
+main.c: In function ‘main’:
+main.c:1:38: warning: division by zero [-Wdiv-by-zero]
+    1 | int main(void) { int a = 1; return a / 0; }
+      |                                      ^
+### gcc ### The result does not fit
+main.c: In function ‘main’:
+main.c:1:37: warning: integer overflow in expression of type ‘int’ results in ‘-2147483648’ [-Woverflow]
+    1 | int main(void) { int a = 2147483647 + 1; return a; }
+      |                                     ^
+### gcc ### There are more values than places
+main.c: In function ‘main’:
+main.c:1:36: warning: excess elements in array initializer
+    1 | int main(void) { int a[2] = {1, 2, 3}; return a[0]; }
+      |                                    ^
+main.c:1:36: note: (near initialization for ‘a’)
+### gcc ### This returns the address of a local variable
+main.c: In function ‘f’:
+main.c:1:34: warning: function returns address of local variable [-Wreturn-local-addr]
+    1 | int *f(void) { int a = 1; return &a; }
+      |                                  ^~
+### gcc ### Memory is used after free
+main.c: In function ‘main’:
+main.c:2:80: warning: pointer ‘p’ used after ‘free’ [-Wuse-after-free]
+    2 | int main(void) { int *p = malloc(4); if (!p) return 1; *p = 1; free(p); return *p; }
+      |                                                                                ^~
+main.c:2:64: note: call to ‘free’ here
+    2 | int main(void) { int *p = malloc(4); if (!p) return 1; *p = 1; free(p); return *p; }
+      |                                                                ^~~~~~~
+### gcc ### sizeof gives the size of a pointer here
+main.c: In function ‘f’:
+main.c:1:37: warning: ‘sizeof’ on array function parameter ‘a’ will return size of ‘int *’ [-Wsizeof-array-argument]
+    1 | int f(int a[4]) { return (int)sizeof(a); }
+      |                                     ^
+main.c:1:11: note: declared here
+    1 | int f(int a[4]) { return (int)sizeof(a); }
+      |       ~~~~^~~~
+### gcc ### Single quotes hold one character
+main.c: In function ‘main’:
+main.c:1:26: warning: multi-character character constant [-Wmultichar]
+    1 | int main(void) { int a = 'ab'; return a; }
+      |                          ^~~~
+### gcc ### This break is not inside a loop or a switch
+main.c: In function ‘main’:
+main.c:1:18: error: break statement not within loop or switch
+    1 | int main(void) { break; return 0; }
+      |                  ^~~~~
+### gcc ### This continue is not inside a loop
+main.c: In function ‘main’:
+main.c:1:18: error: continue statement not within a loop
+    1 | int main(void) { continue; return 0; }
+      |                  ^~~~~~~~
+### gcc ### Two cases have the same value
+main.c: In function ‘main’:
+main.c:1:69: error: duplicate case value
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: return 1; case 1: return 2; } return 0; }
+      |                                                                     ^~~~
+main.c:1:51: note: previously used here
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: return 1; case 1: return 2; } return 0; }
+      |                                                   ^~~~
+### gcc ### This case runs on into the next one
+main.c: In function ‘main’:
+main.c:1:61: warning: this statement may fall through [-Wimplicit-fallthrough=]
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: c = 4; case 2: c = 3; } return c; }
+      |                                                           ~~^~~
+main.c:1:66: note: here
+    1 | int main(int c, char **v) { (void)v; switch (c) { case 1: c = 4; case 2: c = 3; } return c; }
+      |                                                                  ^~~~
+### gcc ### A semicolon ends this before its body
+main.c: In function ‘main’:
+main.c:1:48: warning: suggest braces around empty body in an ‘if’ statement [-Wempty-body]
+    1 | int main(int c, char **v) { (void)v; if (c > 1);
+      |                                                ^
+main.c:1:38: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+    1 | int main(int c, char **v) { (void)v; if (c > 1);
+      |                                      ^~
+main.c:2:2: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+    2 |  { c = 2; } return c; }
+      |  ^
+### gcc ### This line looks like it is inside, but it is not
+main.c: In function ‘main’:
+main.c:3:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+    3 |     if (c > 1)
+      |     ^~
+main.c:5:9: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+    5 |         c = 3;
+      |         ^
+### gcc ### This function calls itself forever
+main.c: In function ‘f’:
+main.c:1:5: warning: infinite recursion detected [-Winfinite-recursion]
+    1 | int f(int a) { return f(a + 1); }
+      |     ^
+main.c:1:23: note: recursive call
+    1 | int f(int a) { return f(a + 1); }
+      |                       ^~~~~~~~
+### gcc ### An #if has no #endif
+main.c:1: error: unterminated #ifndef
+    1 | #ifndef A_H
+### gcc ### The word after # is not one the compiler knows
+main.c:1:2: error: invalid preprocessing directive #inclde; did you mean #include?
+    1 | #inclde <stdio.h>
+      |  ^~~~~~
+      |  include
+### gcc ### #include needs a file name in quotes or < >
+main.c:1:10: error: ‘#include’ expects ‘"FILENAME"’ or ‘<FILENAME>’
+    1 | #include stdio.h
+      |          ^~~~~
+### gcc ### This file has no code
+main.c:2: warning: ISO C forbids an empty translation unit [-Wpedantic]
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status
+### gcc ### The math library is not linked
+/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccledCQj.o: in function `main':
+/home/student/asgn1/main.c:2:(.text+0x19): undefined reference to `pow'
+collect2: error: ld returned 1 exit status
+### gcc ### list_push is used but never defined
+/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccODo9LO.o: in function `main':
+/home/student/asgn1/main.c:2:(.text+0xe): undefined reference to `list_push'
+collect2: error: ld returned 1 exit status
+### gcc ### No main function was linked
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status

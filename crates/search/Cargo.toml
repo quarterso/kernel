@@ -1,0 +1,16 @@
+[package]
+name = "quarter-search"
+description = "Finding files by name and text inside files, for a project folder."
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ignore = "0.4"
+grep-searcher = "0.1"
+grep-regex = "0.1"
+grep-matcher = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,182 @@
+Archive member included to satisfy reference by file (symbol)
+
+gnu-x64-v1.o/libutil.a(checksum.o)
+                              gnu-x64-v1.o/radio.o (checksum)
+gnu-x64-v1.o/libutil.a(average.o)
+                              gnu-x64-v1.o/sensor.o (average)
+
+Merging object attributes
+
+
+Merging program properties
+
+
+Allocating common symbols
+Common symbol       size              file
+
+shared_word         0x4               gnu-x64-v1.o/main.o
+outgoing            0x80              gnu-x64-v1.o/radio.o
+
+Discarded input sections
+
+ .text          0x0000000000000000        0x0 gnu-x64-v1.o/main.o
+ .data          0x0000000000000000        0x0 gnu-x64-v1.o/main.o
+ .bss           0x0000000000000000        0x0 gnu-x64-v1.o/main.o
+ .note.GNU-stack
+                0x0000000000000000        0x0 gnu-x64-v1.o/main.o
+ .note.gnu.property
+                0x0000000000000000       0x20 gnu-x64-v1.o/main.o
+ .text          0x0000000000000000        0x0 gnu-x64-v1.o/sensor.o
+ .data          0x0000000000000000        0x0 gnu-x64-v1.o/sensor.o
+ .bss           0x0000000000000000        0x0 gnu-x64-v1.o/sensor.o
+ .note.GNU-stack
+                0x0000000000000000        0x0 gnu-x64-v1.o/sensor.o
+ .note.gnu.property
+                0x0000000000000000       0x20 gnu-x64-v1.o/sensor.o
+ .text          0x0000000000000000        0x0 gnu-x64-v1.o/radio.o
+ .data          0x0000000000000000        0x0 gnu-x64-v1.o/radio.o
+ .bss           0x0000000000000000        0x0 gnu-x64-v1.o/radio.o
+ .note.GNU-stack
+                0x0000000000000000        0x0 gnu-x64-v1.o/radio.o
+ .note.gnu.property
+                0x0000000000000000       0x20 gnu-x64-v1.o/radio.o
+ .text          0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(checksum.o)
+ .data          0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(checksum.o)
+ .bss           0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(checksum.o)
+ .text.never_called
+                0x0000000000000000        0x8 gnu-x64-v1.o/libutil.a(checksum.o)
+ .note.GNU-stack
+                0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(checksum.o)
+ .note.gnu.property
+                0x0000000000000000       0x20 gnu-x64-v1.o/libutil.a(checksum.o)
+ .text          0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(average.o)
+ .data          0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(average.o)
+ .bss           0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(average.o)
+ .note.GNU-stack
+                0x0000000000000000        0x0 gnu-x64-v1.o/libutil.a(average.o)
+ .note.gnu.property
+                0x0000000000000000       0x20 gnu-x64-v1.o/libutil.a(average.o)
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x0000000008000000 0x0000000000010000 xr
+RAM              0x0000000020000000 0x0000000000002000 xrw
+*default*        0x0000000000000000 0xffffffffffffffff
+
+Linker script and memory map
+
+                0x0000000020002000                stack_top = (ORIGIN (RAM) + LENGTH (RAM))
+
+.boot           0x0000000008000000       0x10
+ *(.boot)
+ .boot          0x0000000008000000       0x10 gnu-x64-v1.o/main.o
+                0x0000000008000000                boot
+
+.text           0x0000000008000010      0x22b
+ *(.text .text.*)
+ .text.a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line
+                0x0000000008000010       0x11 gnu-x64-v1.o/main.o
+                0x0000000008000010                a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line
+ .text.start    0x0000000008000021       0x8d gnu-x64-v1.o/main.o
+                0x0000000008000021                start
+ .text.sensor_old
+                0x00000000080000ae       0x19 gnu-x64-v1.o/sensor.o
+ .text.sensor_step
+                0x00000000080000c7       0x39 gnu-x64-v1.o/sensor.o
+                0x00000000080000c7                sensor_step
+ .text.sensor_value
+                0x0000000008000100       0x35 gnu-x64-v1.o/sensor.o
+                0x0000000008000100                sensor_value
+ .text.radio_send
+                0x0000000008000135       0x64 gnu-x64-v1.o/radio.o
+                0x0000000008000135                radio_send
+ .text.checksum
+                0x0000000008000199       0x1e gnu-x64-v1.o/libutil.a(checksum.o)
+                0x0000000008000199                checksum
+ .text.average  0x00000000080001b7       0x84 gnu-x64-v1.o/libutil.a(average.o)
+                0x00000000080001b7                average
+
+.iplt           0x000000000800023b        0x0
+ .iplt          0x000000000800023b        0x0 gnu-x64-v1.o/main.o
+
+.rodata         0x0000000008000240       0x33
+ *(.rodata .rodata.*)
+ .rodata.curve  0x0000000008000240       0x20 gnu-x64-v1.o/sensor.o
+ .rodata.name   0x0000000008000260       0x13 gnu-x64-v1.o/radio.o
+
+.fast           0x0000000020000000       0x20 load address 0x0000000008000273
+ *(.fast)
+ .fast          0x0000000020000000       0x1f gnu-x64-v1.o/main.o
+                0x0000000020000000                spin
+                0x0000000020000020                . = ALIGN (0x10)
+ *fill*         0x000000002000001f        0x1 
+
+.rela.dyn       0x0000000020000020        0x0 load address 0x0000000008000293
+ .rela.got      0x0000000020000020        0x0 gnu-x64-v1.o/main.o
+ .rela.iplt     0x0000000020000020        0x0 gnu-x64-v1.o/main.o
+ .rela.text.start
+                0x0000000020000020        0x0 gnu-x64-v1.o/main.o
+ .rela.boot     0x0000000020000020        0x0 gnu-x64-v1.o/main.o
+ .rela.text.radio_send
+                0x0000000020000020        0x0 gnu-x64-v1.o/main.o
+
+.data           0x0000000020000020       0x10 load address 0x0000000008000293
+ *(.data .data.*)
+ .data.interval
+                0x0000000020000020        0x4 gnu-x64-v1.o/main.o
+                0x0000000020000020                interval
+ *fill*         0x0000000020000024        0x4 
+ .data.sensor_hook
+                0x0000000020000028        0x8 gnu-x64-v1.o/sensor.o
+                0x0000000020000028                sensor_hook
+                0x0000000020000030                . = ALIGN (0x8)
+
+.got            0x0000000020000030        0x0 load address 0x00000000080002a3
+ .got           0x0000000020000030        0x0 gnu-x64-v1.o/main.o
+
+.got.plt        0x0000000020000030        0x0 load address 0x00000000080002a3
+ .got.plt       0x0000000020000030        0x0 gnu-x64-v1.o/main.o
+
+.igot.plt       0x0000000020000030        0x0 load address 0x00000000080002a3
+ .igot.plt      0x0000000020000030        0x0 gnu-x64-v1.o/main.o
+
+.bss            0x0000000020000040      0x100 load address 0x00000000080002a3
+ *(.bss .bss.*)
+ .bss.count     0x0000000020000040        0x4 gnu-x64-v1.o/main.o
+ *fill*         0x0000000020000044       0x1c 
+ .bss.readings  0x0000000020000060       0x40 gnu-x64-v1.o/sensor.o
+ .bss.count     0x00000000200000a0        0x4 gnu-x64-v1.o/sensor.o
+ *(COMMON)
+ COMMON         0x00000000200000a4        0x4 gnu-x64-v1.o/main.o
+                0x00000000200000a4                shared_word
+ *fill*         0x00000000200000a8       0x18 
+ COMMON         0x00000000200000c0       0x80 gnu-x64-v1.o/radio.o
+                0x00000000200000c0                outgoing
+
+.stack          0x0000000020000140      0x400 load address 0x00000000080002a3
+                0x0000000020000140                . = ALIGN (0x8)
+                0x0000000020000540                . = (. + 0x400)
+ *fill*         0x0000000020000140      0x400 
+
+/DISCARD/
+ *(.ARM.exidx*)
+ *(.eh_frame*)
+ *(.note*)
+LOAD gnu-x64-v1.o/main.o
+LOAD gnu-x64-v1.o/sensor.o
+LOAD gnu-x64-v1.o/radio.o
+LOAD gnu-x64-v1.o/libutil.a
+OUTPUT(gnu-x64-v1.elf elf64-x86-64)
+
+.comment        0x0000000000000000       0x26
+ .comment       0x0000000000000000       0x26 gnu-x64-v1.o/main.o
+                                         0x27 (size before relaxing)
+ .comment       0x0000000000000026        0x0 gnu-x64-v1.o/sensor.o
+                                         0x27 (size before relaxing)
+ .comment       0x0000000000000026        0x0 gnu-x64-v1.o/radio.o
+                                         0x27 (size before relaxing)
+ .comment       0x0000000000000026        0x0 gnu-x64-v1.o/libutil.a(checksum.o)
+                                         0x27 (size before relaxing)
+ .comment       0x0000000000000026        0x0 gnu-x64-v1.o/libutil.a(average.o)
+                                         0x27 (size before relaxing)

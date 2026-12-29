@@ -1,0 +1,12 @@
+ub.c:7:9: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+    #0 0x563581e0b2e7 in main /tmp/hw/ub.c:7
+    #1 0x7584e662a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7584e662a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x563581e0b164 in _start (/tmp/hw/ub.gcc+0x1164) (BuildId: da17bf35e4f07a6cd34627489e1ebf4e5f07edb1)
+
+ub.c:8:15: runtime error: shift exponent 40 is too large for 32-bit type 'int'
+    #0 0x563581e0b322 in main /tmp/hw/ub.c:8
+    #1 0x7584e662a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7584e662a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x563581e0b164 in _start (/tmp/hw/ub.gcc+0x1164) (BuildId: da17bf35e4f07a6cd34627489e1ebf4e5f07edb1)
+

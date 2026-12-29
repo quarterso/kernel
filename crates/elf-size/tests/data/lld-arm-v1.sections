@@ -1,0 +1,14 @@
+lld-arm-v1.elf  :
+section           size        addr
+.boot                8   134217728
+.text              394   134217736
+.rodata             51   134218130
+.fast               32   536870912
+.data                8   536870944
+.bss               204   536870952
+.stack            1028   536871156
+.comment           134           0
+.ARM.attributes     65           0
+Total             1924
+
+

@@ -1,0 +1,49 @@
+=================================================================
+==216906==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x71c9afbe0054 at pc 0x58f64125535d bp 0x7fff515c3a50 sp 0x7fff515c3a40
+READ of size 4 at 0x71c9afbe0054 thread T0
+    #0 0x58f64125535c in main /tmp/hw/invalid_read.c:8
+    #1 0x7599b0c2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7599b0c2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x58f6412551c4 in _start (/tmp/hw/invalid_read.gcc+0x11c4) (BuildId: c2ee3bfdb14b6fc1e3aea2600488c233084aa5ac)
+
+0x71c9afbe0054 is located 0 bytes after 20-byte region [0x71c9afbe0040,0x71c9afbe0054)
+allocated by thread T0 here:
+    #0 0x7599b192b40f in calloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:74
+    #1 0x58f6412552a4 in main /tmp/hw/invalid_read.c:5
+    #2 0x7599b0c2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x7599b0c2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x58f6412551c4 in _start (/tmp/hw/invalid_read.gcc+0x11c4) (BuildId: c2ee3bfdb14b6fc1e3aea2600488c233084aa5ac)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow /tmp/hw/invalid_read.c:8 in main
+Shadow bytes around the buggy address:
+  0x71c9afbdfd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x71c9afbdfe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x71c9afbdfe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x71c9afbdff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x71c9afbdff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x71c9afbe0000: fa fa 00 00 00 fa fa fa 00 00[04]fa fa fa fa fa
+  0x71c9afbe0080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x71c9afbe0100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x71c9afbe0180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x71c9afbe0200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x71c9afbe0280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==216906==ABORTING

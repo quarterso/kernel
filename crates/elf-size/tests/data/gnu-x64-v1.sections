@@ -1,0 +1,13 @@
+gnu-x64-v1.elf  :
+section    size        addr
+.boot        16   134217728
+.text       555   134217744
+.rodata      51   134218304
+.fast        32   536870912
+.data        16   536870944
+.bss        256   536870976
+.stack     1024   536871232
+.comment     38           0
+Total      1988
+
+

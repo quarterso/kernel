@@ -1,0 +1,5 @@
+graph: { title: "lib.c"
+node: { title: "lib.c:conv" label: "conv\nlib.c:4:15\n16 bytes (static)" }
+node: { title: "lib_work" label: "lib_work\nlib.c:5:8\n80 bytes (static)" }
+edge: { sourcename: "lib_work" targetname: "lib.c:conv" label: "lib.c:5:60" }
+}

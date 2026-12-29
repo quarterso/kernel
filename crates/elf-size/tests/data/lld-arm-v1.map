@@ -1,0 +1,69 @@
+     VMA      LMA     Size Align Out     In      Symbol
+       0        0        0     1 stack_top = ORIGIN(RAM) + LENGTH(RAM)
+ 8000000  8000000        8     4 .boot
+ 8000000  8000000        8     4         lld-arm-v1.o/main.o:(.boot)
+ 8000000  8000000        8     1                 boot
+ 8000008  8000008      18a     4 .text
+ 8000008  8000008       4e     4         lld-arm-v1.o/main.o:(.text.start)
+ 8000008  8000008        0     1                 $t
+ 8000009  8000009       4e     1                 start
+ 8000056  8000056       10     2         lld-arm-v1.o/main.o:(.text.a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line)
+ 8000056  8000056        0     1                 $t
+ 8000057  8000057       10     1                 a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line
+ 8000066  8000066       30     2         lld-arm-v1.o/sensor.o:(.text.sensor_step)
+ 8000066  8000066        0     1                 $t
+ 8000067  8000067       30     1                 sensor_step
+ 8000096  8000096       16     2         lld-arm-v1.o/sensor.o:(.text.sensor_old)
+ 8000096  8000096        0     1                 $t
+ 8000097  8000097       16     1                 sensor_old
+ 80000ac  80000ac       22     2         lld-arm-v1.o/sensor.o:(.text.sensor_value)
+ 80000ac  80000ac        0     1                 $t
+ 80000ad  80000ad       22     1                 sensor_value
+ 80000d0  80000d0       58     4         lld-arm-v1.o/radio.o:(.text.radio_send)
+ 80000d0  80000d0        0     1                 $t
+ 80000d1  80000d1       58     1                 radio_send
+ 8000128  8000128       1a     4         lld-arm-v1.o/libutil.a(checksum.o):(.text.checksum)
+ 8000128  8000128        0     1                 $t
+ 8000129  8000129       1a     1                 checksum
+ 8000144  8000144       44     4         lld-arm-v1.o/libutil.a(average.o):(.text.average)
+ 8000144  8000144        0     1                 $t
+ 8000145  8000145       44     1                 average
+ 8000188  8000188        a     4         <internal>:(.text.thunk)
+ 8000192  8000192       33     2 .rodata
+ 8000192  8000192       20     2         <internal>:(.rodata.cst32)
+ 80001b2  80001b2       13     1         <internal>:(.rodata.str1.1)
+20000000  80001c8       20     4 .fast
+20000000  80001c8       18     4         lld-arm-v1.o/main.o:(.fast)
+20000000  80001c8        0     1                 $t
+20000001  80001c9       18     1                 spin
+20000018  80001e0        8     1         . = ALIGN(16)
+20000020  80001e8        8     4 .data
+20000020  80001e8        4     4         lld-arm-v1.o/main.o:(.data.interval)
+20000020  80001e8        4     1                 interval
+20000024  80001ec        4     4         lld-arm-v1.o/sensor.o:(.data.sensor_hook)
+20000024  80001ec        4     1                 sensor_hook
+20000028  80001f0        0     1         . = ALIGN(8)
+20000028 20000028       cc     4 .bss
+20000028 20000028        4     4         lld-arm-v1.o/main.o:(.bss.count)
+20000028 20000028        4     1                 count
+2000002c 2000002c        4     4         lld-arm-v1.o/sensor.o:(.bss.count)
+2000002c 2000002c        4     1                 count
+20000030 20000030       40     4         lld-arm-v1.o/sensor.o:(.bss.readings)
+20000030 20000030       40     1                 readings
+20000070 20000070        4     4         lld-arm-v1.o/main.o:(COMMON)
+20000070 20000070        4     1                 shared_word
+20000074 20000074       80     1         lld-arm-v1.o/radio.o:(COMMON)
+20000074 20000074       80     1                 outgoing
+200000f4 200000f4      404     1 .stack
+200000f4 200000f4        4     1         . = ALIGN(8)
+200000f8 200000f8      400     1         . = . + 1024
+       0        0       86     1 .comment
+       0        0       86     1         <internal>:(.comment)
+       0        0       41     1 .ARM.attributes
+       0        0       41     1         lld-arm-v1.o/main.o:(.ARM.attributes)
+       0        0      250     4 .symtab
+       0        0      250     4         <internal>:(.symtab)
+       0        0       60     1 .shstrtab
+       0        0       60     1         <internal>:(.shstrtab)
+       0        0      152     1 .strtab
+       0        0      152     1         <internal>:(.strtab)

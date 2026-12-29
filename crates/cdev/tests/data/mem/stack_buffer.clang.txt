@@ -1,0 +1,57 @@
+stack_buffer.c:7:5: runtime error: index 4 out of bounds for type 'int[4]'
+==216985==WARNING: invalid path to external symbolizer!
+==216985==WARNING: Failed to use and restart external symbolizer!
+    #0 0x5d29d8c77bb7  (/tmp/hw/stack_buffer.clang+0x115bb7) (BuildId: 732cdd18614622ed85f39a647181670805f0f084)
+    #1 0x78184402a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #2 0x78184402a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x5d29d8b8e364  (/tmp/hw/stack_buffer.clang+0x2c364) (BuildId: 732cdd18614622ed85f39a647181670805f0f084)
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior stack_buffer.c:7:5 
+=================================================================
+==216985==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x741841d00030 at pc 0x5d29d8c77c7d bp 0x7ffc801fb0f0 sp 0x7ffc801fb0e8
+WRITE of size 4 at 0x741841d00030 thread T0
+    #0 0x5d29d8c77c7c  (/tmp/hw/stack_buffer.clang+0x115c7c) (BuildId: 732cdd18614622ed85f39a647181670805f0f084)
+    #1 0x78184402a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #2 0x78184402a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x5d29d8b8e364  (/tmp/hw/stack_buffer.clang+0x2c364) (BuildId: 732cdd18614622ed85f39a647181670805f0f084)
+
+Address 0x741841d00030 is located in stack of thread T0 at offset 48 in frame
+    #0 0x5d29d8c77ac7  (/tmp/hw/stack_buffer.clang+0x115ac7) (BuildId: 732cdd18614622ed85f39a647181670805f0f084)
+
+  This frame has 1 object(s):
+    [32, 48) 'nums' (line 5) <== Memory access at offset 48 overflows this variable
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: stack-buffer-overflow (/tmp/hw/stack_buffer.clang+0x115c7c) (BuildId: 732cdd18614622ed85f39a647181670805f0f084) 
+Shadow bytes around the buggy address:
+  0x741841cffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841cffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841cffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841cfff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841cfff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x741841d00000: f1 f1 f1 f1 00 00[f3]f3 00 00 00 00 00 00 00 00
+  0x741841d00080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841d00100: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841d00180: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841d00200: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x741841d00280: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==216985==ABORTING

@@ -1,0 +1,8 @@
+graph: { title: "lib.c"
+node: { title: "lib.c:conv" label: "conv\nlib.c:4:15\n96 bytes (static)" }
+node: { title: "__stack_chk_fail" label: "__stack_chk_fail\n<built-in>" shape : ellipse }
+edge: { sourcename: "lib.c:conv" targetname: "__stack_chk_fail" }
+node: { title: "lib_work" label: "lib_work\nlib.c:5:8\n80 bytes (static)" }
+edge: { sourcename: "lib_work" targetname: "lib.c:conv" label: "lib.c:5:60" }
+edge: { sourcename: "lib_work" targetname: "__stack_chk_fail" }
+}

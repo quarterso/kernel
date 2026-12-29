@@ -1,0 +1,10 @@
+average.c:2:5:average	16	dynamic
+checksum.c:2:5:checksum	12	static
+checksum.c:7:5:never_called	8	static
+main.c:9:49:spin	24	static
+main.c:14:32:a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line	4	static
+main.c:15:6:start	64	dynamic,bounded
+radio.c:4:6:radio_send	32	dynamic,bounded
+sensor.c:10:12:sensor_old	8	static
+sensor.c:5:6:sensor_step	4	static
+sensor.c:12:5:sensor_value	32	dynamic,bounded

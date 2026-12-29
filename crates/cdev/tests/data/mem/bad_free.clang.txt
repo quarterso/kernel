@@ -1,0 +1,20 @@
+=================================================================
+==216677==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0x6c74619e0014 in thread T0
+==216677==WARNING: invalid path to external symbolizer!
+==216677==WARNING: Failed to use and restart external symbolizer!
+    #0 0x614617d5d66a  (/tmp/hw/bad_free.clang+0xd166a) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+    #1 0x614617da1b31  (/tmp/hw/bad_free.clang+0x115b31) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+    #2 0x70546282a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x70546282a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #4 0x614617cb8364  (/tmp/hw/bad_free.clang+0x2c364) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+
+0x6c74619e0014 is located 4 bytes inside of 16-byte region [0x6c74619e0010,0x6c74619e0020)
+allocated by thread T0 here:
+    #0 0x614617d5d908  (/tmp/hw/bad_free.clang+0xd1908) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+    #1 0x614617da1ad0  (/tmp/hw/bad_free.clang+0x115ad0) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+    #2 0x70546282a600  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a600) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #3 0x70546282a717  (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a717) (BuildId: bafde70e5a4c09180547ce14c4440421e46a7a5c)
+    #4 0x614617cb8364  (/tmp/hw/bad_free.clang+0x2c364) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557)
+
+SUMMARY: AddressSanitizer: bad-free (/tmp/hw/bad_free.clang+0xd166a) (BuildId: 10609e328d8b38aa2248bf59d2b221863d236557) 
+==216677==ABORTING

@@ -1,0 +1,17 @@
+In file included from bad.c:1:
+bad.h: In function 'twice':
+bad.h:3:46: error: expected ';' before '}' token
+    3 | static inline int twice(int x) { return x * 2 }
+      |                                              ^~
+      |                                              ;
+bad.c: In function 'read_sensor':
+bad.c:5:10: error: 'undeclared_thing' undeclared (first use in this function)
+    5 |   return undeclared_thing + x;
+      |          ^~~~~~~~~~~~~~~~
+bad.c:5:10: note: each undeclared identifier is reported only once for each function it appears in
+bad.c:4:7: warning: unused variable 'unused' [-Wunused-variable]
+    4 |   int unused;
+      |       ^~~~~~
+bad.c:6:1: warning: control reaches end of non-void function [-Wreturn-type]
+    6 | }
+      | ^

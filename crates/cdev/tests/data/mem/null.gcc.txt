@@ -1,0 +1,24 @@
+null.c:11:5: runtime error: member access within null pointer of type 'struct node'
+    #0 0x6433a87e62ce in main /tmp/hw/null.c:11
+    #1 0x7f1d0862a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7f1d0862a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x6433a87e6164 in _start (/tmp/hw/null.gcc+0x1164) (BuildId: 4daec679abc592f883a086ee536e50c29aec8127)
+
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==216969==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000000 (pc 0x6433a87e62fd bp 0x7ffedfd1bb20 sp 0x7ffedfd1bac0 T0)
+==216969==The signal is caused by a READ memory access.
+==216969==Hint: address points to the zero page.
+    #0 0x6433a87e62fd in main /tmp/hw/null.c:11
+    #1 0x7f1d0862a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7f1d0862a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x6433a87e6164 in _start (/tmp/hw/null.gcc+0x1164) (BuildId: 4daec679abc592f883a086ee536e50c29aec8127)
+
+==216969==Register values:
+rax = 0x0000000000000000  rbx = 0x00007b1d060f0000  rcx = 0x00007f1d08a1d900  rdx = 0x0000000000000000  
+rdi = 0x0000000000001000  rsi = 0x00007ffedfd1ae64  rbp = 0x00007ffedfd1bb20  rsp = 0x00007ffedfd1bac0  
+ r8 = 0x00007ffedfd1ad31   r9 = 0x0000000000000141  r10 = 0x0000000000000001  r11 = 0x0000000000000206  
+r12 = 0x00000f63a0c1e000  r13 = 0x0000000000000000  r14 = 0x00007ffedfd1bac0  r15 = 0x00006433a87e8d40  
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /tmp/hw/null.c:11 in main
+==216969==ABORTING

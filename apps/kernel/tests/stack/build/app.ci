@@ -1,0 +1,35 @@
+graph: { title: "app.c"
+node: { title: "__indirect_call" label: "Indirect call" shape : ellipse }
+node: { title: "uart_loop" label: "uart_loop\napp.c:10:6\n40 bytes (static)\n0 dynamic objects" }
+node: { title: "uart_write" label: "uart_write\napp.c:15:6\n32 bytes (static)\n0 dynamic objects" }
+node: { title: "hw_put" label: "hw_put\napp.c:20:6\n16 bytes (static)\n0 dynamic objects" }
+node: { title: "format_line" label: "format_line\napp.c:25:6\n120 bytes (static)\n0 dynamic objects" }
+node: { title: "sensor_main" label: "sensor_main\napp.c:30:6\n64 bytes (static)\n0 dynamic objects" }
+node: { title: "read_adc" label: "read_adc\napp.c:35:6\n24 bytes (static)\n0 dynamic objects" }
+node: { title: "delay" label: "delay\napp.c:40:6\n8 bytes (static)\n0 dynamic objects" }
+node: { title: "average" label: "average\napp.c:45:6\n96 bytes (static)\n0 dynamic objects" }
+node: { title: "SysTick_Handler" label: "SysTick_Handler\napp.c:50:6\n16 bytes (static)\n0 dynamic objects" }
+node: { title: "tick" label: "tick\napp.c:55:6\n8 bytes (static)\n0 dynamic objects" }
+node: { title: "fact" label: "fact\napp.c:60:6\n32 bytes (static)\n0 dynamic objects" }
+node: { title: "dispatch" label: "dispatch\napp.c:65:6\n48 bytes (static)\n0 dynamic objects" }
+node: { title: "log_it" label: "log_it\napp.c:70:6\n56 bytes (static)\n0 dynamic objects" }
+node: { title: "big_dyn" label: "big_dyn\napp.c:75:6\n64 bytes (dynamic)\n0 dynamic objects" }
+node: { title: "bounded_dyn" label: "bounded_dyn\napp.c:80:6\n64 bytes (dynamic,bounded)\n0 dynamic objects" }
+node: { title: "wrapper" label: "wrapper\napp.c:85:6\n8 bytes (static)\n0 dynamic objects" }
+node: { title: "empty_task" label: "empty_task\napp.c:90:6\n12 bytes (static)\n0 dynamic objects" }
+node: { title: "itoa" label: "itoa" shape : ellipse }
+node: { title: "memcpy" label: "memcpy" shape : ellipse }
+edge: { sourcename: "uart_loop" targetname: "uart_write" label: "app.c:12:3" }
+edge: { sourcename: "uart_write" targetname: "hw_put" label: "app.c:13:3" }
+edge: { sourcename: "uart_loop" targetname: "format_line" label: "app.c:14:3" }
+edge: { sourcename: "format_line" targetname: "itoa" label: "app.c:15:3" }
+edge: { sourcename: "sensor_main" targetname: "read_adc" label: "app.c:16:3" }
+edge: { sourcename: "read_adc" targetname: "delay" label: "app.c:17:3" }
+edge: { sourcename: "sensor_main" targetname: "average" label: "app.c:18:3" }
+edge: { sourcename: "SysTick_Handler" targetname: "tick" label: "app.c:19:3" }
+edge: { sourcename: "fact" targetname: "fact" label: "app.c:20:3" }
+edge: { sourcename: "dispatch" targetname: "__indirect_call" label: "app.c:21:3" }
+edge: { sourcename: "log_it" targetname: "memcpy" label: "app.c:22:3" }
+edge: { sourcename: "wrapper" targetname: "big_dyn" label: "app.c:23:3" }
+edge: { sourcename: "wrapper" targetname: "bounded_dyn" label: "app.c:24:3" }
+}

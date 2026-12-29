@@ -1,0 +1,13 @@
+gnu-i386-v1.elf  :
+section    size        addr
+.boot         8   134217728
+.text       397   134217736
+.rodata      51   134218144
+.fast        32   536870912
+.data         8   536870944
+.bss        256   536870976
+.stack     1024   536871232
+.comment     38           0
+Total      1814
+
+

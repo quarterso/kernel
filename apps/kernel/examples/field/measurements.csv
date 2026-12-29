@@ -1,0 +1,6 @@
+name,value,unit
+boot_time,0.92,s
+boot_time,1.2,s
+boot_time,0.95,s
+loop_rate,950,Hz
+loop_rate,1.0,kHz

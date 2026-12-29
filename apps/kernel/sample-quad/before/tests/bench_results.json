@@ -1,0 +1,5 @@
+{
+  "imu_noise_deg_s": 0.011,
+  "loop_time_us": 212,
+  "motor_thrust_g": 841
+}

@@ -1,0 +1,25 @@
+=================================================================
+==216728==ERROR: AddressSanitizer: attempting double-free on 0x6c831e3e0010 in thread T0:
+    #0 0x70632012a3ff in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0x567adf18f1da in main /tmp/hw/double_free.c:7
+    #2 0x70631f42a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x70631f42a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x567adf18f0e4 in _start (/tmp/hw/double_free.gcc+0x10e4) (BuildId: f39d14ba9e51b35fd11abaa2d339dad7f534f028)
+
+0x6c831e3e0010 is located 0 bytes inside of 8-byte region [0x6c831e3e0010,0x6c831e3e0018)
+freed by thread T0 here:
+    #0 0x70632012a3ff in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0x567adf18f1ce in main /tmp/hw/double_free.c:6
+    #2 0x70631f42a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x70631f42a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x567adf18f0e4 in _start (/tmp/hw/double_free.gcc+0x10e4) (BuildId: f39d14ba9e51b35fd11abaa2d339dad7f534f028)
+
+previously allocated by thread T0 here:
+    #0 0x70632012b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0x567adf18f1be in main /tmp/hw/double_free.c:5
+    #2 0x70631f42a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x70631f42a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x567adf18f0e4 in _start (/tmp/hw/double_free.gcc+0x10e4) (BuildId: f39d14ba9e51b35fd11abaa2d339dad7f534f028)
+
+SUMMARY: AddressSanitizer: double-free /tmp/hw/double_free.c:7 in main
+==216728==ABORTING

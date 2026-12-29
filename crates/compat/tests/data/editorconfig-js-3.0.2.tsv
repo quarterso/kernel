@@ -1,0 +1,43 @@
+files	a a.c b.c c.c ab.c abb.c d/a.c d/a/c d/axc lib/a.js x/lib/a.js lib/b/a.js lib/b/c/a.js a/z.c a/b/z.c a/b/c/z.c a/bz.c az.c z.c b.x d.x bd.x cd.x a.x x/a.py Makefile d/Makefile makefile set unset {}set {package}.json package.json 3 15 120 d/60 1 121 060 5a v-1.x v0.x v2.x v-3.x 0 a*.c ab[e/]cd.i abecd.i {a.c a.c} {a,b a,b lib/x/q.js q.ts w/q.js q.{js} [ a1b a2b a4b a0b xaYb a/b.d c.d q/a/b.d q/c.d sub/x d/e.f d/q/e.f d/q/r/e.f m.cpp m.hpp m.c m.h x/q/y x/y x/q/r/y .c é.c
+*	a a.c b.c c.c ab.c abb.c d/a.c d/a/c d/axc lib/a.js x/lib/a.js lib/b/a.js lib/b/c/a.js a/z.c a/b/z.c a/b/c/z.c a/bz.c az.c z.c b.x d.x bd.x cd.x a.x x/a.py Makefile d/Makefile makefile set unset {}set {package}.json package.json 3 15 120 d/60 1 121 060 5a v-1.x v0.x v2.x v-3.x 0 a*.c ab[e/]cd.i abecd.i {a.c a.c} {a,b a,b lib/x/q.js q.ts w/q.js q.{js} [ a1b a2b a4b a0b xaYb a/b.d c.d q/a/b.d q/c.d sub/x d/e.f d/q/e.f d/q/r/e.f m.cpp m.hpp m.c m.h x/q/y x/y x/q/r/y .c é.c
+*.c	a.c b.c c.c ab.c abb.c d/a.c a/z.c a/b/z.c a/b/c/z.c a/bz.c az.c z.c a*.c {a.c m.c .c é.c
+/*.c	a.c b.c c.c ab.c abb.c az.c z.c a*.c {a.c m.c .c é.c
+lib/*.js	lib/a.js
+lib/**.js	lib/a.js lib/b/a.js lib/b/c/a.js lib/x/q.js
+a/**/z.c	a/z.c a/b/z.c a/b/c/z.c
+a/**	a/z.c a/b/z.c a/b/c/z.c a/bz.c a/b.d
+**/z.c	a/z.c a/b/z.c a/b/c/z.c z.c
+**.c	a.c b.c c.c ab.c abb.c d/a.c a/z.c a/b/z.c a/b/c/z.c a/bz.c az.c z.c a*.c {a.c m.c .c é.c
+a?.c	ab.c az.c a*.c
+d/a?c	d/a.c d/axc
+[ab].c	a.c b.c d/a.c
+[!ab].c	c.c a/z.c a/b/z.c a/b/c/z.c z.c m.c é.c
+[a-c].x	b.x a.x
+[!a-c].x	d.x
+{a,b}.c	a.c b.c d/a.c
+{*.py,Makefile}	x/a.py Makefile d/Makefile
+{a,{b,c}d}.x	bd.x cd.x a.x
+{,un}set	set unset
+{package}.json	{package}.json
+{3..120}	3 15 120 d/60
+v{-2..2}.x	v-1.x v0.x v2.x
+{0..9}	3 1 0
+a\*.c	a*.c
+ab[e/]cd.i	ab[e/]cd.i
+{a.c	{a.c
+a.c}	a.c}
+{a,b	{a,b
+lib/{x,y}/*.js	lib/x/q.js
+*.{js,ts}	lib/a.js x/lib/a.js lib/b/a.js lib/b/c/a.js lib/x/q.js q.ts w/q.js
+*.{js}	q.{js}
+[[]	[
+a{1..3}b	a1b a2b
+*a*b	{a,b a,b a1b a2b a4b a0b xaYb
+{a/b,c}.d	a/b.d c.d
+sub/	
+/a/*	a/z.c a/bz.c a/b.d
+d/**/**/e.f	d/e.f d/q/e.f d/q/r/e.f
+*.{c,h}{pp,}	a.c b.c c.c ab.c abb.c d/a.c a/z.c a/b/z.c a/b/c/z.c a/bz.c az.c z.c a*.c {a.c m.cpp m.hpp m.c m.h .c é.c
+Makefile	Makefile d/Makefile
+x/*/y	x/q/y
+{a,b,}.c	a.c b.c d/a.c .c

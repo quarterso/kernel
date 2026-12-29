@@ -1,0 +1,7 @@
+# Settings the quad should fly with, as QGroundControl saves them
+# Vehicle-Id Component-Id Name Value Type
+1	1	BAT1_N_CELLS	4	6
+1	1	MC_PITCH_P	6.5	9
+1	1	MC_ROLL_P	6.5	9
+1	1	MC_YAW_P	2.8	9
+1	1	MPC_Z_VEL_MAX_UP	3	9

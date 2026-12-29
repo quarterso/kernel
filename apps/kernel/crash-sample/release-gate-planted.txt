@@ -1,0 +1,6 @@
+# The same image, with mistakes planted: the first two lines must FAIL, the rest must pass.
+symbol read_sensor absent
+build-id == 0000000000000000000000000000000000000000
+symbol Reset_Handler present
+symbol *test_key* absent
+string "DEBUG BUILD" absent

@@ -1,0 +1,4 @@
+id,text
+REQ-1,The brake output is off within 10 ms of a fault
+REQ-2,The watchdog is fed by the main loop only
+REQ-3,The log keeps the last 100 faults

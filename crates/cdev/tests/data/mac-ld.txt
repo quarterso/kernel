@@ -1,0 +1,12 @@
+Undefined symbols for architecture arm64:
+  "_list_push", referenced from:
+      _main in a-9d04a0.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+duplicate symbol '_total' in:
+    /private/tmp/b-b70176.o
+    /private/tmp/c-fe78a0.o
+ld: 1 duplicate symbols
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+ld: library 'nothere' not found
+clang: error: linker command failed with exit code 1 (use -v to see invocation)

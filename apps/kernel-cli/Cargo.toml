@@ -1,0 +1,12 @@
+[package]
+name = "kernel-cli"
+version = "0.1.9"
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+description = "Kernel's command line, and the MCP server that gives a coding agent the same commands."
+
+[dependencies]
+kernel = { path = "../kernel" }
+quarter-mcp = { path = "../../crates/mcp" }
+serde_json = { workspace = true }

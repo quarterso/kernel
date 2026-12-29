@@ -1,0 +1,7 @@
+# To try the main stack with real ARM compiler output:
+#   kernel-cli stack --ci apps/kernel/tests/stack/gcc-arm --budget apps/kernel/tests/stack/gcc-arm/stack-budget.txt
+# These files have no interrupt handlers, so ordinary functions of them stand in for three.
+isr radio  entry cross_task     priority 3
+isr button entry uart_task      priority 3
+isr timer  entry d5.constprop   priority 1
+msp limit 1 KiB base sensor_task nofpu

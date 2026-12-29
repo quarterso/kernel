@@ -1,0 +1,9 @@
+# Release gate for the gcc-thermometer firmware (arm-none-eabi-gcc 14.2): all of these hold for gcc-thermometer.elf.
+build-id present
+build-id == b23555ba5616de04312fa3bf7247b21894a430af
+sha256 == aa3925a2247452cb64916a599d8b727077951338e19bad74262a46938ca06ca1
+symbol Reset_Handler present
+symbol read_sensor present
+symbol *test_key* absent
+section .text present
+string "DEBUG BUILD" absent

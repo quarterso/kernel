@@ -1,0 +1,45 @@
+[package]
+name = "quarter-code"
+description = "The text editor's engine: buffer, cursors, edits, undo, find, highlighting and outline. No window code."
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[features]
+# With it the grammars of the less common languages are built in. The window leaves it out and has them in a file
+# beside the program, which makes the program itself a fifth of the size.
+default = ["together"]
+together = ["dep:quarter-languages"]
+
+[dependencies]
+quarter-languages = { path = "../languages", optional = true }
+libloading = "0.8"
+tree-sitter-language = "0.1"
+regex = "1.12"
+# Without unicode_lines a line ends at LF only, which is what language servers and compilers count.
+ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
+tree-sitter = "0.27.2"
+tree-sitter-bash = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-cpp = "0.23"
+tree-sitter-css = "0.25"
+tree-sitter-go = "0.25"
+tree-sitter-html = "0.23"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-json = "0.24"
+tree-sitter-make = "1.1"
+tree-sitter-md = { version = "0.5", default-features = false }
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-toml-ng = "0.7"
+tree-sitter-typescript = "0.23"
+tree-sitter-yaml = "0.7"
+tree-sitter-cmake = "0.7"
+tree-sitter-containerfile = "0.9"
+tree-sitter-devicetree = "0.15"
+tree-sitter-diff = "0.1"
+tree-sitter-ini = "1.4"
+tree-sitter-kconfig = "1.3"
+unicode-segmentation = "1.12"

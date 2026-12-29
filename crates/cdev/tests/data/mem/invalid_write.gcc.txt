@@ -1,0 +1,49 @@
+=================================================================
+==216926==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x6f60c3fe0015 at pc 0x5d0fd44e6383 bp 0x7ffeb9a67790 sp 0x7ffeb9a67780
+WRITE of size 1 at 0x6f60c3fe0015 thread T0
+    #0 0x5d0fd44e6382 in main /tmp/hw/invalid_write.c:7
+    #1 0x7340c502a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x7340c502a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x5d0fd44e61a4 in _start (/tmp/hw/invalid_write.gcc+0x11a4) (BuildId: 64a96cedf36dc053daa3d320f6579f6ff7754df0)
+
+0x6f60c3fe0015 is located 0 bytes after 5-byte region [0x6f60c3fe0010,0x6f60c3fe0015)
+allocated by thread T0 here:
+    #0 0x7340c5d2b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0x5d0fd44e62ea in main /tmp/hw/invalid_write.c:5
+    #2 0x7340c502a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x7340c502a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x5d0fd44e61a4 in _start (/tmp/hw/invalid_write.gcc+0x11a4) (BuildId: 64a96cedf36dc053daa3d320f6579f6ff7754df0)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow /tmp/hw/invalid_write.c:7 in main
+Shadow bytes around the buggy address:
+  0x6f60c3fdfd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6f60c3fdfe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6f60c3fdfe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6f60c3fdff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6f60c3fdff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x6f60c3fe0000: fa fa[05]fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f60c3fe0080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f60c3fe0100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f60c3fe0180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f60c3fe0200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f60c3fe0280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==216926==ABORTING

@@ -1,0 +1,75 @@
+     VMA      LMA     Size Align Out     In      Symbol
+       0        0        0     1 stack_top = ORIGIN(RAM) + LENGTH(RAM)
+ 8000000  8000000        8     4 .boot
+ 8000000  8000000        8     4         lld-mips-v1.o/main.o:(.boot)
+ 8000000  8000000        8     1                 boot
+ 8000008  8000008       18     8 .MIPS.abiflags
+ 8000008  8000008       18     8         <internal>:(.MIPS.abiflags)
+ 8000020  8000020       18     4 .reginfo
+ 8000020  8000020       18     4         <internal>:(.reginfo)
+ 8000038  8000038      354     4 .text
+ 8000038  8000038       90     4         lld-mips-v1.o/main.o:(.text.start)
+ 8000038  8000038       90     1                 start
+ 80000c8  80000c8       34     4         lld-mips-v1.o/main.o:(.text.a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line)
+ 80000c8  80000c8       34     1                 a_function_with_a_name_that_is_so_long_that_the_linker_breaks_the_line
+ 80000fc  80000fc       60     4         lld-mips-v1.o/sensor.o:(.text.sensor_step)
+ 80000fc  80000fc       60     1                 sensor_step
+ 800015c  800015c       44     4         lld-mips-v1.o/sensor.o:(.text.sensor_old)
+ 800015c  800015c       44     1                 sensor_old
+ 80001a0  80001a0       50     4         lld-mips-v1.o/sensor.o:(.text.sensor_value)
+ 80001a0  80001a0       50     1                 sensor_value
+ 80001f0  80001f0       d0     4         lld-mips-v1.o/radio.o:(.text.radio_send)
+ 80001f0  80001f0       d0     1                 radio_send
+ 80002c0  80002c0       50     4         lld-mips-v1.o/libutil.a(checksum.o):(.text.checksum)
+ 80002c0  80002c0       50     1                 checksum
+ 8000310  8000310       7c     4         lld-mips-v1.o/libutil.a(average.o):(.text.average)
+ 8000310  8000310       7c     1                 average
+ 800038c  800038c       33     2 .rodata
+ 800038c  800038c       20     2         <internal>:(.rodata.cst32)
+ 80003ac  80003ac       13     1         <internal>:(.rodata.str1.1)
+20000000  80003c0       60     4 .fast
+20000000  80003c0       58     4         lld-mips-v1.o/main.o:(.fast)
+20000000  80003c0       58     1                 spin
+20000058  8000418        8     1         . = ALIGN(16)
+20000060  8000420        8     4 .data
+20000060  8000420        4     4         lld-mips-v1.o/main.o:(.data.interval)
+20000060  8000420        4     1                 interval
+20000064  8000424        4     4         lld-mips-v1.o/sensor.o:(.data.sensor_hook)
+20000064  8000424        4     1                 sensor_hook
+20000068  8000428        0     1         . = ALIGN(8)
+20000070 20000070        8    16 .got
+20000070 20000070        8    16         <internal>:(.got)
+20000078 20000078       cc     4 .bss
+20000078 20000078        4     4         lld-mips-v1.o/main.o:(.bss.count)
+20000078 20000078        4     1                 count
+2000007c 2000007c        4     4         lld-mips-v1.o/sensor.o:(.bss.count)
+2000007c 2000007c        4     1                 count
+20000080 20000080       40     4         lld-mips-v1.o/sensor.o:(.bss.readings)
+20000080 20000080       40     1                 readings
+200000c0 200000c0        4     4         lld-mips-v1.o/main.o:(COMMON)
+200000c0 200000c0        4     1                 shared_word
+200000c4 200000c4       80     1         lld-mips-v1.o/radio.o:(COMMON)
+200000c4 200000c4       80     1                 outgoing
+20000144 20000144      404     1 .stack
+20000144 20000144        4     1         . = ALIGN(8)
+20000148 20000148      400     1         . = . + 1024
+       0        0        0     1 .mdebug.abi32
+       0        0        0     1         lld-mips-v1.o/main.o:(.mdebug.abi32)
+       0        0        0     1         lld-mips-v1.o/sensor.o:(.mdebug.abi32)
+       0        0        0     1         lld-mips-v1.o/radio.o:(.mdebug.abi32)
+       0        0        0     1         lld-mips-v1.o/libutil.a(checksum.o):(.mdebug.abi32)
+       0        0        0     1         lld-mips-v1.o/libutil.a(average.o):(.mdebug.abi32)
+       0        0      140     4 .pdr
+       0        0       60     4         lld-mips-v1.o/main.o:(.pdr)
+      60       60       60     4         lld-mips-v1.o/sensor.o:(.pdr)
+      c0       c0       20     4         lld-mips-v1.o/radio.o:(.pdr)
+      e0       e0       40     4         lld-mips-v1.o/libutil.a(checksum.o):(.pdr)
+     120      120       20     4         lld-mips-v1.o/libutil.a(average.o):(.pdr)
+       0        0       86     1 .comment
+       0        0       86     1         <internal>:(.comment)
+       0        0      1b0     4 .symtab
+       0        0      1b0     4         <internal>:(.symtab)
+       0        0       80     1 .shstrtab
+       0        0       80     1         <internal>:(.shstrtab)
+       0        0      11d     1 .strtab
+       0        0      11d     1         <internal>:(.strtab)

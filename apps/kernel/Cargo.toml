@@ -1,0 +1,47 @@
+[package]
+name = "kernel"
+version = "0.1.9"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+quarter-shell = { workspace = true }
+quarter-engine = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+quarter-compat = { path = "../../crates/compat" }
+quarter-cdev = { path = "../../crates/cdev" }
+quarter-lsp = { path = "../../crates/lsp" }
+quarter-serial = { path = "../../crates/serial" }
+serialport = { version = "4", default-features = false }
+quarter-search = { path = "../../crates/search" }
+quarter-settings = { path = "../../crates/settings" }
+quarter-link = { path = "../../crates/link" }
+quarter-explain = { path = "../../crates/explain" }
+# The small KiCad reader, for firmware pins against the board. The rest of Voltage is asked through its own program.
+quarter-board = { path = "../../crates/board" }
+quarter-report = { path = "../../crates/report" }
+# Where the flash and RAM of a firmware went: sections, the map, .su files. No other crates.
+quarter-elf-size = { path = "../../crates/elf-size" }
+quarter-trials = { path = "../../crates/trials" }
+similar = "2"
+memchr = "2"
+# The preview of a Markdown file. MIT, pure Rust; without its features it only reads, and writes no HTML.
+pulldown-cmark = { version = "0.13", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+sha2 = "0.10"
+# Signs a release image with the person's own key. In the lock file already, for the accounts.
+ed25519-dalek = "3"
+csv = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+addr2line = { version = "0.27", default-features = false }
+object = { version = "0.40", default-features = false, features = ["read_core", "elf"] }
+rustc-demangle = "0.1"
+roxmltree = "0.21"
+flate2 = "1"
+# Libraries of the Arduino index are zips. In the lock file already, for the workbooks.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+# The engines answer in the tests as the installed apps would. Kernel itself does not carry them.

@@ -1,0 +1,56 @@
+=================================================================
+==217134==ERROR: AddressSanitizer: heap-use-after-free on address 0x6d1ce15e0010 at pc 0x5f9303c1d357 bp 0x7ffec712f190 sp 0x7ffec712f180
+READ of size 4 at 0x6d1ce15e0010 thread T0
+    #0 0x5f9303c1d356 in main /tmp/hw/use_after_free.c:8
+    #1 0x70fce262a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #2 0x70fce262a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #3 0x5f9303c1d1a4 in _start (/tmp/hw/use_after_free.gcc+0x11a4) (BuildId: 1fea357524bc8f6a24fa62065376efdd400285a1)
+
+0x6d1ce15e0010 is located 0 bytes inside of 4-byte region [0x6d1ce15e0010,0x6d1ce15e0014)
+freed by thread T0 here:
+    #0 0x70fce332a3ff in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0x5f9303c1d2f7 in main /tmp/hw/use_after_free.c:7
+    #2 0x70fce262a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x70fce262a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x5f9303c1d1a4 in _start (/tmp/hw/use_after_free.gcc+0x11a4) (BuildId: 1fea357524bc8f6a24fa62065376efdd400285a1)
+
+previously allocated by thread T0 here:
+    #0 0x70fce332b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0x5f9303c1d27e in main /tmp/hw/use_after_free.c:5
+    #2 0x70fce262a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0x70fce262a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0x5f9303c1d1a4 in _start (/tmp/hw/use_after_free.gcc+0x11a4) (BuildId: 1fea357524bc8f6a24fa62065376efdd400285a1)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /tmp/hw/use_after_free.c:8 in main
+Shadow bytes around the buggy address:
+  0x6d1ce15dfd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6d1ce15dfe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6d1ce15dfe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6d1ce15dff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6d1ce15dff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x6d1ce15e0000: fa fa[fd]fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6d1ce15e0080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6d1ce15e0100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6d1ce15e0180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6d1ce15e0200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6d1ce15e0280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==217134==ABORTING

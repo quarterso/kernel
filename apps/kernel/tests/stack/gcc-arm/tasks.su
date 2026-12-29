@@ -1,0 +1,15 @@
+tasks.c:9:15:conv	0	static
+tasks.c:14:15:d6.constprop	16	static
+tasks.c:15:15:d5.constprop	40	static
+tasks.c:16:15:d4.constprop	56	static
+tasks.c:17:15:d3.constprop	72	static
+tasks.c:18:15:d2.constprop	88	static
+tasks.c:10:15:fmt.constprop	8	static
+tasks.c:11:9:uart_task	8	static
+tasks.c:19:9:sensor_task	104	static
+tasks.c:22:8:fact	24	static
+tasks.c:23:9:parser_task	8	static
+tasks.c:27:9:dispatch_task	24	static
+tasks.c:31:9:logger_task	40	static
+tasks.c:35:9:cross_task	16	static
+tasks.c:38:9:dyn_task	0	static

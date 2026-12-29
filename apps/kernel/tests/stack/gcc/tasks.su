@@ -1,0 +1,15 @@
+tasks.c:9:15:conv	16	static
+tasks.c:10:15:fmt	144	static
+tasks.c:11:9:uart_task	48	static
+tasks.c:14:15:d6	16	static
+tasks.c:15:15:d5	64	static
+tasks.c:16:15:d4	80	static
+tasks.c:17:15:d3	96	static
+tasks.c:18:15:d2	112	static
+tasks.c:19:9:sensor_task	112	static
+tasks.c:22:8:fact	48	static
+tasks.c:23:9:parser_task	16	static
+tasks.c:27:9:dispatch_task	32	static
+tasks.c:31:9:logger_task	48	static
+tasks.c:35:9:cross_task	32	static
+tasks.c:38:9:dyn_task	48	dynamic

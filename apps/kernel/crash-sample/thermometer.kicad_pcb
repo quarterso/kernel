@@ -1,0 +1,5 @@
+(kicad_pcb (version 20240108) (net 1 "/STATUS_LED") (net 2 "/BUTTON") (net 3 "/SENSOR_CS")
+  (footprint "Package_QFP:LQFP-64" (layer "F.Cu") (property "Reference" "U1" (at 0 0)) (property "Value" "STM32F411RETx" (at 0 0))
+    (pad "21" smd rect (net 1 "/STATUS_LED") (pinfunction "PA5"))
+    (pad "2" smd rect (net 2 "/BUTTON") (pinfunction "PC13"))
+    (pad "58" smd rect (net 3 "/SENSOR_CS") (pinfunction "PB6"))))

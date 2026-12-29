@@ -15,7 +15,7 @@ From our own list of the daily and weekly jobs of this field, as of 14 to 16 Dec
 ## What is not proven
 
 - **This is pre-release software, built with Claude Code.** No engineer outside the project is known to have used it for real work. Do not rely on an answer without your own check.
-- Nobody has yet built this source tree on a clean computer, and the ten minute try below has not been run on it.
+- This copy was built and its tests were run on 29 December 2026 on Ubuntu under Windows (WSL). It has not been built on Windows or macOS, and the ten minute try below has not been run on it. One test of the drone example (`the_drone_shows_four_things_that_do_not_fit`) fails in this copy.
 - **Checkpoints and put back** need a separate engine that is not part of this source. Without it Kernel says they are off.
 - Some tests need files that are not in this repository. They were removed, and other tests may fail for the same reason.
 

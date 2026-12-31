@@ -88,6 +88,17 @@ STM32CubeMX and others write a file `CMakePresets.json`. Kernel then has one Bui
 
 This was not tried on a project from STM32CubeMX itself, only on files written by hand in the same form.
 
+### Pins and clocks of an STM32CubeMX project
+When the project has an `.ioc` file, the overview has **Pins and clocks**. It lists the pins of the chip and what each does. Press a pin to give it a different function, a name, a pull or a start level. Set the clock choices and read the frequencies that follow. **Save** writes into the `.ioc` file and keeps every line that you did not change.
+
+- A function that another pin has is refused, and **Move it here** takes it over. A pin that a bus uses has to be set to Not used first. The pins of the debugger and of the crystal stay as they are.
+- Kernel has no list of chips of its own. It reads the pin file of the chip, such as `STM32F401R(D-E)Tx.xml` from the folder `db/mcu` of STM32CubeMX: **Choose the pin file** copies it into the project. Without it, only pins and functions that an `.ioc` for this chip names are offered.
+- Kernel sets plain pins, UART, I2C, SPI and CAN. Timers and converters, and the settings of a peripheral, stay in STM32CubeMX.
+- Clocks are set for the STM32F401, F405, F407, F415 and F417. For a different chip the frequencies in the file are shown.
+- The C code does not change with the `.ioc` file. Generate it in STM32CubeMX after you save, or use `kernel-cli init-code`.
+
+This was not tried with STM32CubeMX itself, only on files written by hand in the same form.
+
 ## The tests as a list
 The flask at the left opens the tests of the project. **Run all** runs them, and each stands there as soon as it is through, with the failed ones first. Vitest and Jest tell of theirs when all are through. Press one for what it said, and press twice to go to the line. **Run the failed ones** repeats only those. With make it is all of them, and with PlatformIO the folders that they are in.
 

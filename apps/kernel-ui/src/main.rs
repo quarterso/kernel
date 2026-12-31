@@ -25,6 +25,7 @@ mod markdown;
 mod mend;
 mod overview;
 mod panels;
+mod pins;
 mod prefs;
 mod preset;
 #[cfg(all(test, unix))]

@@ -10,7 +10,7 @@ Exit codes: 0 passed or the same, 1 different or failed, 2 refused or could not 
 
 These have not been through a full test run yet. Check their answers by hand, and [report what is wrong](report.md).
 
-`agent-copy`, `boards`, `build`, `can-signals`, `chip-debug`, `container-build`, `crash`, `emulate`, `esp-panic`, `flash-image`, `in-service`, `init-code`, `irq-latency`, `irq-review`, `jira`, `overview`, `probes`, `remote`, `reset-halt`, `risks`, `rtos-threads`, `rtt`, `safe-run`, `secure-image`, `semihost`, `sign-image`, `signed-check`, `sleep-check`, `soak`, `spec-test`, `take-back`, `task-flow`, `toolbox`, `unit-tests`, `upload`
+`agent-copy`, `boards`, `build`, `can-signals`, `chip-debug`, `container-build`, `crash`, `emulate`, `esp-panic`, `flash-image`, `in-service`, `init-code`, `irq-latency`, `irq-review`, `jira`, `overview`, `pin-config`, `probes`, `remote`, `reset-halt`, `risks`, `rtos-threads`, `rtt`, `safe-run`, `secure-image`, `semihost`, `sign-image`, `signed-check`, `sleep-check`, `soak`, `spec-test`, `take-back`, `task-flow`, `toolbox`, `unit-tests`, `upload`
 
 ## The list
 
@@ -140,6 +140,7 @@ kernel-cli COMMAND [--name value ...] [--repo FOLDER]
   container-build Build inside a container whose image is pinned by its digest: kernel-cli container-build --image NAME@sha256:DIGEST [--artifact FILE] [--record FILE] [--pull] [--network] --yes -- COMMAND. Only in a trusted folder. Exit 0 built, 3 failed, 5 nothing was run, 2 bad input
   toolbox       Install and update the platforms, toolchains and libraries of a project from toolbox.txt, each held against its SHA-256: kernel-cli toolbox [search WORD|add NAME|install|update|remove NAME|env] [--yes]. Exit 0 all is here, 3 a sum is wrong or a library was changed, 5 something is missing or newer, 2 bad input
   init-code     Write the code that sets the clocks and pins of an STM32F4 from a CubeMX project or a list, again and again, and keep what you wrote between the USER CODE marks: kernel-cli init-code BOARD.txt|PROJECT.ioc --out FOLDER. Exit 0 written, 3 changed elsewhere by hand or over a limit, 2 bad input
+  pin-config    Set the pins and clocks of a microcontroller in its STM32CubeMX project, in place, and refuse what does not fit: kernel-cli pin-config PROJECT.ioc [--set PA5=output] [--label PA5=LED] [--clock pllp=4] [--print]. Exit 0 listed or saved, 3 refused, 2 bad input
   esp-panic     The last panic of an ESP32 in a saved serial log, each address named from the ELF of the build that crashed: kernel-cli esp-panic LOG [--elf ELF] [--json]. Exit 0 all named and the build proven, 3 another build, 5 not all known, 2 no panic
   sleep-check   Sleep and wake setup of ESP-IDF, STM32 HAL and AVR code: kernel-cli sleep-check FILE-OR-FOLDER ... [--json]. Exit 0 all pass, 3 one failed, 5 one not checked, 2 bad input
   irq-review    Interrupt priorities against FreeRTOS and the priority bits, the stack exceptions push, and privilege: kernel-cli irq-review FILE-OR-FOLDER ... [--max-syscall N] [--prio-bits N] [--fpu yes|no]. Exit 0 all pass, 3 one failed, 5 one not checked, 2 bad input

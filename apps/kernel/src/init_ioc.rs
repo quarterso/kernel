@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use crate::field;
 
 /// Chips by the beginning of their name, with the most of sysclk, APB1 and APB2 in MHz.
-const CHIPS: [(&str, [u32; 3]); 5] = [("STM32F401", [84, 42, 84]), ("STM32F405", [168, 42, 84]), ("STM32F407", [168, 42, 84]), ("STM32F415", [168, 42, 84]), ("STM32F417", [168, 42, 84])];
+pub(crate) const CHIPS: [(&str, [u32; 3]); 5] = [("STM32F401", [84, 42, 84]), ("STM32F405", [168, 42, 84]), ("STM32F407", [168, 42, 84]), ("STM32F415", [168, 42, 84]), ("STM32F417", [168, 42, 84])];
 
 /// `key=value` lines. A backslash stands before a sign that means something else, such as the colon.
 fn properties(text: &str) -> BTreeMap<String, String> {
@@ -53,7 +53,7 @@ fn function(signal: &str, chip: &str, pin: &str) -> Option<u32> {
 }
 
 /// A name for C out of a label such as "LD2 [Green Led]".
-fn name(label: &str) -> String {
+pub(crate) fn name(label: &str) -> String {
     let t: String = label.split('[').next().unwrap_or_default().trim().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' }).collect();
     if t.starts_with(|c: char| c.is_ascii_alphabetic()) { t } else { format!("PIN_{t}") }
 }

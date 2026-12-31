@@ -93,6 +93,7 @@ impl Kernel {
             .when(chip, |d| d.child(button(t, "ov-emulate", "Run with no board", Some("cpu"), Kind::Quiet, cx.listener(|k, _, _, cx| k.ask_emulator(cx)))))
             .children(main.map(|(ix, name)| button(t, "ov-run", name, Some("play"), if board { Kind::Quiet } else { Kind::Primary }, cx.listener(move |k, _, w, cx| k.start_task(ix, w, cx)))))
             .child(button(t, "ov-agent", self.agent(cx).name, Some("sparkles"), Kind::Quiet, cx.listener(|k, _, w, cx| k.start_agent(w, cx))))
+            .when(o.is_some_and(|o| !o.iocs.is_empty()), |d| d.child(button(t, "ov-pins", "Pins and clocks", Some("sliders"), Kind::Quiet, cx.listener(|k, _, _, cx| k.open_pins(None, cx))).debug_selector(|| "ov-pins".into())))
             .child(button(t, "ov-review", "Review two versions…", Some("columns-2"), Kind::Quiet, cx.listener(|k, _, _, cx| k.open_release(None, cx))))
             .child(button(t, "ov-take", "Take checkpoint", Some("checkpoint"), Kind::Quiet, cx.listener(|k, _, _, cx| k.take_checkpoint(cx))))
             .child(button(t, "ov-term", "Terminal", Some("terminal"), Kind::Quiet, cx.listener(|k, _, w, cx| k.new_terminal(w, cx))))

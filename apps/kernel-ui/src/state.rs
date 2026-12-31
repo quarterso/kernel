@@ -129,6 +129,8 @@ pub struct FileTab {
 pub enum Tab {
     Overview,
     Changes,
+    /// Pins and clocks of an `.ioc`, only while that page is open.
+    Pins,
     File(usize),
 }
 
@@ -172,6 +174,8 @@ pub struct Project {
     pub whole: crate::whole::Whole,
     /// Set while two versions are compared that the person chose.
     pub release: Option<crate::release::Release>,
+    /// Pins and clocks of a project of STM32CubeMX, once they were opened.
+    pub pins: Option<crate::pins::PinPage>,
     pub trials: crate::trials::Trials,
     pub debug: crate::debugging::Debugging,
     /// Upload and watch: the one that runs or ran last, and when the board last took firmware.
@@ -443,6 +447,7 @@ impl Kernel {
             this.away = !window.is_window_active();
             if !this.away {
                 this.look_at_files(true, cx);
+                this.pins_again(cx);
                 this.refresh(cx);
                 this.read_git(true, cx);
                 this.read_around(cx);
@@ -537,6 +542,7 @@ impl Kernel {
             // registers have no file yet: their page opens with its save dialog, and the window says so.
             move |_, cx| save.update(cx, |k, cx| {
                 k.save_all(cx);
+                k.save_pins(cx);
                 if k.crash.as_ref().is_some_and(|c| c.unsaved(cx)) {
                     k.tell("Save the report, then close again.", Some("The fault registers are only in this window until the report is saved.".into()));
                     k.open_crash(cx);
@@ -829,6 +835,7 @@ impl Kernel {
             talk: Default::default(),
             whole: Default::default(),
             release: None,
+            pins: None,
             trials: Default::default(),
             debug: Default::default(),
             flash: Default::default(),
@@ -965,7 +972,7 @@ impl Kernel {
 
     /// Whether a file has edits that are not saved.
     fn unsaved(&self, cx: &Context<Self>) -> bool {
-        self.project.iter().flat_map(|p| p.tabs.iter().filter_map(|t| t.editor.as_ref())).any(|e| e.read(cx).is_dirty())
+        self.project.iter().flat_map(|p| p.tabs.iter().filter_map(|t| t.editor.as_ref())).any(|e| e.read(cx).is_dirty()) || self.project.as_ref().and_then(|p| p.pins.as_ref()).is_some_and(crate::pins::PinPage::is_changed)
     }
 
     /// What was typed into a box of this project and is in no file: the commit message, the comments for the agent.
@@ -1096,7 +1103,7 @@ impl Kernel {
         let at = match p.tab {
             Tab::File(i) => kept.iter().position(|k| k.0 == i).map_or(-2, |n| n as i64),
             Tab::Changes => -1,
-            Tab::Overview => -2,
+            Tab::Overview | Tab::Pins => -2,
         };
         let key = p.root.to_string_lossy().into_owned();
         let now = serde_json::json!({ "tabs": tabs, "at": at, "places": places, "dirs": dirs });
@@ -1843,7 +1850,7 @@ impl Kernel {
                 v.update(cx, |v, _| v.theme = t.clone());
             }
         }
-        let typed = self.project.iter().flat_map(|p| p.release.iter().map(|r| &r.word).chain(p.whole.reason.iter().map(|r| &r.1)));
+        let typed = self.project.iter().flat_map(|p| p.release.iter().map(|r| &r.word).chain(p.whole.reason.iter().map(|r| &r.1)).chain(p.pins.iter().flat_map(|x| x.inputs())));
         for i in self.search.iter().map(|s| &s.input).chain(self.finder.iter().map(|f| &f.input)).chain(typed) {
             i.update(cx, |i, _| i.theme = t.clone());
         }
@@ -1924,12 +1931,16 @@ impl Kernel {
                 }
             },
             "folder.close" => self.close_project(cx),
+            "file.save" if self.project.as_ref().is_some_and(|p| p.tab == Tab::Pins) => self.save_pins(cx),
             "file.save" => self.save(cx),
             "edit.format" => self.format_file(false, cx),
             "edit.format-on-save" => self.toggle_format_on_save(cx),
             "edit.rename" => self.ask_rename(window, cx),
             "edit.fix" => self.ask_fixes(cx),
-            "file.save-all" => self.save_all_formatted(cx),
+            "file.save-all" => {
+                self.save_pins(cx);
+                self.save_all_formatted(cx);
+            }
             "file.close-tab" => {
                 if let Some(Tab::File(ix)) = self.project.as_ref().map(|p| p.tab) {
                     self.close_tab(ix, window, cx);
@@ -1957,6 +1968,7 @@ impl Kernel {
             "view.files" => self.side = if self.side == Some(Side::Files) { None } else { Some(Side::Files) },
             "view.changes" => self.show_changes(cx),
             "review.versions" => self.open_release(None, cx),
+            "view.pins" => self.open_pins(None, cx),
             "view.agent" => self.toggle_agent(window, cx),
             "view.terminal" => self.toggle_terminal(window, cx),
             "view.why" => self.toggle_why(cx),
@@ -2004,17 +2016,20 @@ impl Kernel {
     fn step_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.project else { return };
         // The overview and the changes come first, then each file.
-        let n = p.tabs.len() + 2;
+        let pins = usize::from(p.pins.is_some());
+        let n = p.tabs.len() + 2 + pins;
         let at = match p.tab {
             Tab::Overview => 0,
             Tab::Changes => 1,
-            Tab::File(i) => i + 2,
+            Tab::Pins => 2,
+            Tab::File(i) => i + 2 + pins,
         };
         let to = quarter_kit::tabs::step(n, at, forward);
         p.tab = match to {
             0 => Tab::Overview,
             1 => Tab::Changes,
-            _ => Tab::File(to - 2),
+            2 if pins == 1 => Tab::Pins,
+            _ => Tab::File(to - 2 - pins),
         };
         self.read_lines(cx);
         self.focus_middle(window, cx);

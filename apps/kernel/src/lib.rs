@@ -34,6 +34,7 @@ mod esp_image;
 pub mod esp_panic;
 pub mod init_code;
 mod init_ioc;
+pub mod pin_config;
 pub mod toolbox;
 pub mod container_build;
 pub mod remote;

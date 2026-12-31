@@ -619,7 +619,7 @@ impl Kernel {
                 let Some(p) = &k.project else { return vec![] };
                 let active = match p.tab {
                     Tab::File(i) => p.tabs.get(i).map(|f| f.path.clone()),
-                    Tab::Changes | Tab::Overview => None,
+                    Tab::Changes | Tab::Overview | Tab::Pins => None,
                 };
                 range
                     .filter_map(|ix| {
@@ -686,6 +686,7 @@ impl Kernel {
             .child(
                 tabs::tab(t, "tab-changes", "Changes", p.tab == Tab::Changes).child(icon("history", 15., c(t.ink_3))).child("Changes").on_click(cx.listener(|k, _, _, cx| k.show_changes(cx))),
             )
+            .children(self.pins_tab(p, cx))
             .children(p.tabs.iter().enumerate().map(|(ix, f)| {
                 tabs::tab(t, ("tab", ix), SharedString::from(f.title.clone()), p.tab == Tab::File(ix))
                     .debug_selector(move || format!("tab-{ix}"))
@@ -718,6 +719,7 @@ impl Kernel {
         dock::panel(t).rounded_xl().flex_1().min_w_0().min_h_0().child(self.tab_bar(p, cx)).children(self.crumbs(p, cx)).children(if let Tab::File(ix) = p.tab { self.known_strip(p, ix, cx) } else { None }).child(match p.tab {
             Tab::Overview => self.overview(p, window, cx),
             Tab::Changes => self.changes(p, cx),
+            Tab::Pins => self.pins_page(p, cx),
             Tab::File(ix) => self.file(p, ix, cx),
         }).children(self.remark_bar(p, cx))
     }

@@ -535,7 +535,7 @@ impl Kernel {
         let file = match p.tab {
             // Only what is open as text: a picture needs no tests.
             Tab::File(i) => p.tabs.get(i).filter(|f| f.editor.is_some()).and_then(|f| p.relative(&f.path)),
-            Tab::Changes | Tab::Overview => None,
+            Tab::Changes | Tab::Overview | Tab::Pins => None,
         };
         let changed = p.around.git.as_ref().map(|g| g.files.len()).unwrap_or(0);
         let agent = self.agent(cx);

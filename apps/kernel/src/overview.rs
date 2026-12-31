@@ -35,6 +35,8 @@ pub struct Overview {
     pub notes: Vec<Note>,
     pub known: Vec<(String, Kind)>,
     pub files: usize,
+    /// The projects of STM32CubeMX in it: their pins and clocks have a page of their own.
+    pub iocs: Vec<String>,
 }
 
 pub fn read(root: &Path, files: &[String]) -> Overview {
@@ -55,7 +57,7 @@ pub fn read(root: &Path, files: &[String]) -> Overview {
         .filter_map(|f| Some((f.clone(), crate::told::known(&root.join(f))?)))
         .take(40)
         .collect();
-    Overview { readme, lately, notes: notes(root), known, files: files.len() }
+    Overview { readme, lately, notes: notes(root), known, files: files.len(), iocs: files.iter().filter(|f| f.to_lowercase().ends_with(".ioc")).cloned().collect() }
 }
 
 fn tabular(f: &str) -> bool {

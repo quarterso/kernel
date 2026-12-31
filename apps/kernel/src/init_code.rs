@@ -35,6 +35,11 @@ const SUM: &str = " * Sum of the made part: ";
 const BEGIN: &str = "/* USER CODE BEGIN ";
 const END: &str = "/* USER CODE END ";
 
+/// What the dividers of the AHB and of an APB can be, and what a crystal can have, in millihertz.
+pub(crate) const AHB: [u32; 9] = [1, 2, 4, 8, 16, 64, 128, 256, 512];
+pub(crate) const APB: [u32; 5] = [1, 2, 4, 8, 16];
+pub(crate) const CRYSTAL: std::ops::RangeInclusive<i128> = 4_000_000_000..=26_000_000_000;
+
 pub fn cli(args: &[String]) -> (String, String, i32) {
     field::wrap(run(args))
 }
@@ -96,17 +101,17 @@ fn clock(words: &[&str]) -> Result<Clock, String> {
         (None, true) => None,
         _ => return Err("clock needs hse=FREQUENCY or hsi, one of them".into()),
     };
-    if hse.is_some_and(|f| !(4_000_000_000..=26_000_000_000).contains(&f)) {
+    if hse.is_some_and(|f| !CRYSTAL.contains(&f)) {
         return Err("a crystal has 4 to 26 MHz".into());
     }
-    let apb = |n: u32| [1, 2, 4, 8, 16].contains(&n);
+    let apb = |n: u32| APB.contains(&n);
     Ok(Clock {
         hse,
         m: number("pllm", &|n| (2..=63).contains(&n))?,
         n: number("plln", &|n| (50..=432).contains(&n))?,
         p: number("pllp", &|n| [2, 4, 6, 8].contains(&n))?,
         q: number("pllq", &|n| (2..=15).contains(&n))?,
-        ahb: number("ahb", &|n| [1, 2, 4, 8, 16, 64, 128, 256, 512].contains(&n))?,
+        ahb: number("ahb", &|n| AHB.contains(&n))?,
         apb1: number("apb1", &apb)?,
         apb2: number("apb2", &apb)?,
         latency: number("latency", &|n| n <= 15)?,
@@ -177,6 +182,11 @@ fn read(text: &str, name: &str) -> Result<Board, String> {
         }
     }
     Ok(b)
+}
+
+/// What a clock line breaks, for the window that sets the clocks (`pin_config`). `most` is sysclk, APB1 and APB2 in MHz.
+pub(crate) fn broken(line: &str, most: [u32; 3]) -> Result<Vec<String>, String> {
+    Ok(rates(&clock(&line.split_whitespace().collect::<Vec<_>>())?, &most.map(|m| i128::from(m) * 1_000_000_000)).2)
 }
 
 /// The frequencies that come out, and the limits that are broken.

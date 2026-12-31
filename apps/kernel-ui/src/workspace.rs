@@ -152,6 +152,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("view.markdown", "Markdown: source, preview or both"),
     ("view.changes", "Show what changed"),
     ("review.versions", "Review two versions…"),
+    ("view.pins", "Pins and clocks of an STM32CubeMX project"),
     ("view.agent", "Show or hide the coding agent"),
     ("view.terminal", "Show or hide the terminal"),
     ("view.serial", "Serial monitor…"),
@@ -734,7 +735,7 @@ impl Kernel {
         let p = self.project.as_ref()?;
         match p.tab {
             Tab::File(ix) => p.tabs.get(ix)?.editor.as_ref(),
-            Tab::Changes | Tab::Overview => None,
+            Tab::Changes | Tab::Overview | Tab::Pins => None,
         }
     }
 
@@ -985,7 +986,7 @@ impl Kernel {
         .detach();
     }
 
-    fn after_save(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn after_save(&mut self, cx: &mut Context<Self>) {
         self.mark_margins(cx);
         self.read_blame(cx);
         self.read_why(cx);

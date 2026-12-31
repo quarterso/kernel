@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use chip::Chip;
 use common::Project;
-use kernel::chip_debug::{About, ChipEvent, Local, Order, Placed, Request, Session, Sight, UNSEEN, Worth};
+use kernel::chip_debug::{About, ChipEvent, Local, Order, Placed, Request, Rule, Session, Sight, UNSEEN, Worth};
 
 fn board(name: &str) -> Option<(Project, Chip)> {
     let p = Project::new(name, &[]);
@@ -177,6 +177,120 @@ fn a_whole_session_shows_what_was_worked_out_by_hand() {
     let (words, good, after) = t.leave();
     assert!(good && words.contains("told to let the chip run on"), "{words}");
     assert!(after.left && after.points.is_empty(), "nothing is left in the chip");
+}
+
+/// tick(2) adds 2 to count each time, and mode is OFF until line 14 ran once. So line 14 stops at the second time, with count 4.
+/// Line 21 was passed once by then, with loops 0 and count 2.
+#[test]
+fn a_breakpoint_stops_by_its_condition_and_one_that_writes_goes_on() {
+    let Some((p, c)) = board("ses-rules") else { return };
+    let t = Seat::begin(&p.root, &c, &[14, 21], &["count"]);
+    let rule = |line, when: &str, write: &str| Rule { path: p.root.join("a.c"), line, when: when.into(), write: write.into() };
+    t.s.order(Order::Rules(vec![rule(14, "count >= 2 && mode == ON", ""), rule(21, "", "loops {loops}, count {count}")]));
+    t.stands();
+    t.s.order(Order::Go);
+    let mut said = vec![];
+    let (why, s) = t.wait("the second time", |e| match e {
+        ChipEvent::Said(l) => {
+            said.push(l.clone());
+            None
+        }
+        ChipEvent::Stands(w, s) => Some((w.clone(), s.clone())),
+        _ => None,
+    });
+    assert_eq!((why.as_str(), at(&s), watched(&s, "count")), ("at a breakpoint", ("tick", 14), "4"));
+    assert!(said.contains(&"loops 0, count 2".to_string()), "{said:?}");
+    // A condition that cannot be worked out stops, and is no silent pass.
+    t.s.order(Order::Rules(vec![rule(14, "nobody == 1", ""), rule(21, "count < 0", "")]));
+    t.s.order(Order::Go);
+    let mut said = vec![];
+    let s = t.wait("the third time", |e| match e {
+        ChipEvent::Said(l) => {
+            said.push(l.clone());
+            None
+        }
+        ChipEvent::Stands(_, s) => Some(s.clone()),
+        _ => None,
+    });
+    assert_eq!((at(&s), watched(&s, "count")), (("tick", 14), "6"));
+    assert!(said.iter().any(|l| l.contains("could not be worked out") && l.contains("nobody")), "{said:?}");
+    assert!(t.leave().2.points.is_empty());
+}
+
+#[test]
+fn a_value_whose_change_stops_the_chip_is_told_with_both_values() {
+    let Some((p, c)) = board("ses-guard") else { return };
+    let t = Seat::begin(&p.root, &c, &[], &["count"]);
+    t.stands();
+    t.s.order(Order::Guards(vec!["count".into(), "nobody".into()]));
+    let refused = t.wait("the refusal", |e| if let ChipEvent::Refused(w) = e { Some(w.clone()) } else { None });
+    assert!(refused.contains("nobody"), "{refused}");
+    for now in ["count was 0 and is 2 now", "count was 2 and is 4 now"] {
+        t.s.order(Order::Go);
+        assert_eq!(t.stands().0, now);
+    }
+    t.s.order(Order::Guards(vec![]));
+    t.s.order(Order::To(p.root.join("a.c"), 21));
+    assert_eq!(at(&t.stands().1), ("main", 21));
+    assert!(t.leave().2.watches.is_empty());
+}
+
+/// Line 14 writes 3 into mode each time, so only the first time changes it. The core stops behind that instruction, which is the
+/// first one of line 15: the breakpoint there counts also when the value is the same.
+#[test]
+fn a_value_that_is_written_again_does_not_hide_the_breakpoint_behind_it() {
+    let Some((p, c)) = board("ses-guard-point") else { return };
+    let t = Seat::begin(&p.root, &c, &[15], &["count"]);
+    t.stands();
+    t.s.order(Order::Guards(vec!["mode".into()]));
+    t.s.order(Order::Go);
+    let (why, s) = t.stands();
+    assert_eq!((why.as_str(), at(&s), watched(&s, "count")), ("mode was OFF (0) and is ON (3) now", ("tick", 15), "2"));
+    t.s.order(Order::Go);
+    let (why, s) = t.stands();
+    assert_eq!((why.as_str(), at(&s), watched(&s, "count")), ("at a breakpoint", ("tick", 15), "4"));
+    // One that cannot be watched is named, so that the window takes its sign away.
+    t.s.order(Order::Guards(vec!["nobody".into()]));
+    assert_eq!(t.wait("which one", |e| if let ChipEvent::Unguarded(n) = e { Some(n.clone()) } else { None }), "nobody");
+    assert!(t.leave().2.watches.is_empty());
+}
+
+/// The core stands at the first instruction of `tick`, as if that were the handler of the fault, and had saved the registers of
+/// `main` on the main stack, or on the stack of a task that PSP names.
+#[test]
+fn a_fault_is_given_as_the_page_of_a_crash_reads_it() {
+    use kernel::crash::read::{Reg, read};
+    let Some((p, c)) = board("ses-fault") else { return };
+    let (tick, main) = (chip::address(&p.root, "tick"), chip::address(&p.root, "main"));
+    for (exc, saved) in [(0xffff_fff9u32, 0x2000_0f00u32), (0xffff_fffd, 0x2000_0800)] {
+        let mut c = c.clone();
+        (c.r[13], c.r[14], c.r[15]) = (0x2000_0f00, exc, tick);
+        for (i, v) in [1, 2, 3, 4, 12, 0xffff_ffff, main, 0x0100_0000u32].iter().enumerate() {
+            c.put(saved + 4 * i as u32, &v.to_le_bytes());
+        }
+        for (at, v) in [(0xe000_ed04u32, 3u32), (0xe000_ed28, 0x8200), (0xe000_ed2c, 0x4000_0000), (0xe000_ed34, 0), (0xe000_ed38, 0x6000_0000), (0xe000_edf8, 0x2000_0800), (0xe000_edfc, 0x0100_0000)] {
+            c.put(at, &v.to_le_bytes());
+        }
+        let t = Seat::begin(&p.root, &c, &[], &[]);
+        let (_, s) = t.stands();
+        assert_eq!(s.calls.iter().map(|c| c.function.as_str()).collect::<Vec<_>>(), ["tick", "main"], "{s:?}");
+        let text = s.fault.expect("a fault");
+        let crash = read(&text);
+        assert!(text.starts_with("HardFault") && crash.saved && crash.unused.is_empty(), "{text}\n{:?}", crash.unused);
+        assert_eq!([Reg::Pc, Reg::Cfsr, Reg::Hfsr, Reg::Bfar, Reg::ExcReturn, Reg::R(0), Reg::R(12)].map(|r| crash.get(r)), [Some(main), Some(0x8200), Some(0x4000_0000), Some(0x6000_0000), Some(exc), Some(1), Some(12)]);
+        assert_eq!(crash.stack.first().and_then(|w| w.at), Some(saved));
+        // The setting that stops the core at faults is what it was before.
+        let after = t.leave().2;
+        assert_eq!((0..4).map(|i| after.mem[&(0xe000_edfc + i)]).collect::<Vec<_>>(), [0, 0, 0, 1]);
+    }
+    // In no handler there is no fault.
+    let t = Seat::begin(&p.root, &c, &[], &[]);
+    assert_eq!(t.stands().1.fault, None);
+    // This program has no RTOS, and that is said.
+    let (send, got) = channel();
+    t.s.order(Order::Tasks(Box::new(move |v| _ = send.send(v))));
+    assert!(got.recv_timeout(Duration::from_secs(20)).expect("an answer").is_err());
+    t.leave();
 }
 
 #[test]

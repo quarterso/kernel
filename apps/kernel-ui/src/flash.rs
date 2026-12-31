@@ -2,12 +2,14 @@
 //! opens it again afterwards, with a line that says new firmware is on the board. What the tool printed is read for a
 //! plain answer. An upload the tool did not confirm is "not checked", in amber, and never told as success.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{AnyElement, Context, FontWeight, Role, SharedString, div, prelude::*, px};
 use kernel::upload::{self, Done, Outcome, Plan, Shell};
+use quarter_compat::TaskGroup;
 use quarter_kit::{Kind, button, c, icon, icon_button};
 
 use crate::state::{Kernel, Notice, Project};
@@ -26,6 +28,17 @@ pub struct Flash {
     pub uploaded: Option<SystemTime>,
     /// What the tool printed is shown.
     pub shown: bool,
+    /// The firmware in QEMU, with no board: src/emulator.rs.
+    pub emu: Option<crate::emulator::Emu>,
+    /// The PlatformIO environment that Build, Test and Upload are for. None: the tool's default.
+    pub env: Option<String>,
+    /// The project is for an Arm chip and has no flash tool of its own: Kernel loads it over the debug probe.
+    pub own: Option<upload::Own>,
+}
+
+/// In the folder of Kernel's settings: the environment picked in each project.
+fn env_file() -> Option<PathBuf> {
+    Some(crate::state::config_dir()?.join("pio-env.json"))
 }
 
 pub struct Flashing {
@@ -43,11 +56,83 @@ pub struct Flashing {
 impl Kernel {
     /// Whether the open project can be uploaded with one press.
     pub fn can_upload(&self) -> bool {
-        upload::tool(self.tasks()).is_some()
+        upload::tool(self.tasks()).is_some() || self.loads_itself()
+    }
+
+    /// Whether Kernel writes the program into the chip, since no tool of the project does.
+    fn loads_itself(&self) -> bool {
+        self.project.as_ref().is_some_and(|p| p.flash.own.is_some())
+    }
+
+    /// Looks in the background whether this is a project that Kernel has to load itself, and where its program is.
+    pub fn find_own(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.project else { return };
+        let Some(setup) = &p.setup else { return };
+        if upload::tool(&setup.tasks).is_some() {
+            p.flash.own = None;
+            return;
+        }
+        let (tasks, root, same) = (setup.tasks.clone(), p.root.clone(), p.root.clone());
+        let work = cx.background_spawn(async move { upload::own(&tasks, &root) });
+        cx.spawn(async move |this, cx| {
+            let own = work.await;
+            this.update(cx, |k, cx| {
+                if let Some(p) = k.project.as_mut().filter(|p| p.root == same && p.flash.own != own) {
+                    p.flash.own = own;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn uploading(&self) -> bool {
         self.project.as_ref().and_then(|p| p.flash.now.as_ref()).is_some_and(|f| f.done.is_none())
+    }
+
+    /// The picked environment, when the project still has it.
+    pub fn pio_env(&self) -> Option<String> {
+        let env = self.project.as_ref()?.flash.env.clone()?;
+        upload::envs(self.tasks()).contains(&env).then_some(env)
+    }
+
+    pub fn remember_env(&mut self) {
+        let Some(p) = &mut self.project else { return };
+        p.flash.env = env_file().and_then(|f| crate::state::kept_list(&f).get(p.root.to_string_lossy().as_ref()).and_then(|v| v.as_str()).map(str::to_string));
+    }
+
+    pub fn pick_env(&mut self, env: Option<String>, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.project else { return };
+        p.flash.env = env.clone();
+        // The Run button starts the last task again, and that one may be for the environment before.
+        p.last_task = None;
+        if let Some(f) = env_file() {
+            let root = p.root.to_string_lossy().into_owned();
+            crate::state::change_list(&f, |all| match env {
+                Some(e) => _ = all.insert(root, e.into()),
+                None => _ = all.remove(&root),
+            });
+        }
+        self.read_size(cx);
+        self.give_build(cx);
+        cx.notify();
+    }
+
+    /// The environments of the project, to pick the one that Build and Upload are for.
+    pub fn env_row(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let t = &self.theme;
+        let all = upload::envs(self.tasks());
+        if all.len() < 2 {
+            return None;
+        }
+        let picked = self.pio_env();
+        let chips = std::iter::once(None).chain(all.into_iter().map(Some)).enumerate().map(|(i, env)| {
+            let label = env.clone().unwrap_or_else(|| "Default".into());
+            let kind = if env == picked { Kind::Primary } else { Kind::Quiet };
+            button(t, ("env-pick", i), label, None, kind, cx.listener(move |k, _, _, cx| k.pick_env(env.clone(), cx)))
+        });
+        Some(div().flex().flex_none().flex_wrap().items_center().gap_2().child(div().text_size(px(12.)).text_color(c(t.ink_3)).child("Build and upload for")).children(chips).into_any_element())
     }
 
     pub fn upload_and_watch(&mut self, cx: &mut Context<Self>) {
@@ -58,17 +143,38 @@ impl Kernel {
         if self.ask_trust() {
             return cx.notify();
         }
+        if self.loads_itself() {
+            return self.upload_own(cx);
+        }
         let Some(root) = self.project.as_ref().map(|p| p.root.clone()) else { return };
-        let Some(plan) = upload::plan(self.tasks(), &root) else {
-            self.notice = Some(Notice { text: "This project has no upload Kernel knows.".into(), detail: Some("Kernel uploads with PlatformIO, ESP-IDF, Zephyr west, the Arduino CLI, cargo embed and the Pico SDK, found by the files they leave in the project.".into()), good: false, back: None, get: None });
+        let Some(mut plan) = upload::plan(self.tasks(), &root) else {
+            self.notice = Some(Notice { text: "This project has no upload Kernel knows.".into(), detail: Some("Kernel uploads with PlatformIO, ESP-IDF, Zephyr west, the Arduino CLI, cargo embed and the Pico SDK, found by the files they leave in the project, with a flash or upload target of a Makefile, and over a debug probe for an Arm chip.".into()), good: false, back: None, get: None });
             cx.notify();
             return;
         };
+        if plan.tool == upload::Tool::PlatformIo
+            && let Some(env) = self.pio_env()
+            && let Some(command) = upload::in_env("pio: upload", &env)
+        {
+            (plan.command, plan.task) = (command, format!("pio: upload {env}"));
+            // Another environment's speed would give only noise.
+            (plan.speed, plan.speed_from) = upload::env_speed(&root, &env).map_or((115_200, None), |s| (s, Some("platformio.ini".to_string())));
+        }
         if let Some(program) = kernel::get::program_of(&plan.command).filter(|p| kernel::tools::which(p).is_none()) {
             let program = program.to_string();
             return self.offer(&program, "Upload and watch needs it.", cx);
         }
+        // The tool may need the probe that a server of Kernel holds.
+        let freed = match self.probe_for_upload(cx) {
+            Ok(x) => x.1,
+            Err(words) => {
+                self.tell("Nothing was uploaded.", Some(words));
+                return cx.notify();
+            }
+        };
         self.save_for_run(cx);
+        // The serial window shows the emulator until now: the board gets it back.
+        self.stop_emulator(cx);
         if let Some(w) = &plan.warning {
             self.say(format!("{}: {w}", plan.task), false);
         }
@@ -86,10 +192,69 @@ impl Kernel {
 
         let (tx, rx) = async_channel::unbounded::<String>();
         let work = cx.background_spawn(async move {
+            if let Some(free) = freed {
+                free();
+            }
             upload::run(&plan, port.as_deref(), &boards, &Shell::login(), &[], LIMIT, &stop, |l| {
                 let _ = tx.try_send(l.to_string());
             })
         });
+        self.await_upload(rx, work, speed, cx);
+    }
+
+    /// The upload of a project without a flash tool: its own build task, and then its program over the debug probe.
+    fn upload_own(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = &self.project else { return };
+        let (root, known) = (p.root.clone(), p.flash.own.as_ref().is_some_and(|o| o.chip.is_some()));
+        if p.size.presets.as_ref().is_some_and(|l| l.chosen.is_none()) {
+            self.tell(crate::preset::ASK, Some("This project has more than one. Press one in the overview, and upload again.".into()));
+            return self.show_overview(cx);
+        }
+        // The program that a person picked for this preset. Without presets it is the newest one after the build.
+        let chosen = p.size.presets.as_ref().and_then(|l| l.elf.clone());
+        let Some(task) = self.first_of(TaskGroup::Build).and_then(|ix| self.tasks().get(ix).cloned()) else {
+            self.tell("This project has no build task, so nothing was uploaded.", None);
+            return cx.notify();
+        };
+        let (target, freed) = match self.probe_for_upload(cx) {
+            Ok(x) => x,
+            Err(words) => {
+                self.tell("Nothing was uploaded.", Some(words));
+                return cx.notify();
+            }
+        };
+        if target.is_empty() && !known {
+            self.tell("Which chip is it?", Some(kernel::probes::NAME_IT.into()));
+            return self.show_overview(cx);
+        }
+        self.save_for_run(cx);
+        self.keep_debug(cx);
+        self.stop_emulator(cx);
+        let held = quarter_serial_ui::let_go(cx);
+        let port = upload::pick(held.as_ref().map(|h| h.0.as_str()), &quarter_serial_ui::boards());
+        let speed = held.as_ref().map_or(115_200, |h| h.1);
+        let plan = Plan { tool: upload::Tool::Probe, task: task.name, command: task.command, cwd: task.cwd, env: task.env, speed: 115_200, speed_from: None, warning: task.warning };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.say(format!("Upload over the debug probe: {}, then the program goes into the chip", plan.task), true);
+        let Some(p) = &mut self.project else { return };
+        p.flash.now = Some(Flashing { plan: plan.clone(), lines: vec![], began: Instant::now(), started: SystemTime::now(), stop: stop.clone(), done: None, held });
+        p.flash.shown = false;
+        let (tx, rx) = async_channel::unbounded::<String>();
+        let work = cx.background_spawn(async move {
+            if let Some(free) = freed {
+                free();
+            }
+            let done = upload::run_own(&root, Some(&plan), chosen.as_deref(), &target, &Shell::login(), LIMIT, &stop, |l| {
+                let _ = tx.try_send(l.to_string());
+            });
+            // The serial line is beside the probe, and no tool names it.
+            Done { port, ..done }
+        });
+        self.await_upload(rx, work, speed, cx);
+    }
+
+    /// Shows what an upload prints as it comes, and takes its end.
+    fn await_upload(&mut self, rx: async_channel::Receiver<String>, work: gpui::Task<Done>, speed: u32, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             while let Ok(l) = rx.recv().await {
                 let mut all = vec![l];
@@ -131,13 +296,17 @@ impl Kernel {
         let o = done.outcome.clone();
         if o.watch() {
             p.flash.uploaded = Some(f.started);
+        }
+        // A probe often has no serial line of its own: then there is nothing to watch, and no window is opened for it.
+        let silent = f.plan.tool == upload::Tool::Probe && done.port.is_none() && quarter_serial_ui::boards().is_empty();
+        if o.watch() && !silent {
             let time = chrono::Local::now().format("%H:%M").to_string();
             let mark = kernel::monitor::upload_marker(&p.root, &time);
             let mark = if o.good() { mark } else { format!("{mark}, upload not checked") };
-            quarter_serial_ui::watch("kernel", "quarter.kernel", done.port.clone(), speed, Some(mark), cx);
+            quarter_serial_ui::watch_upload("kernel", "quarter.kernel", done.port.clone(), speed, Some(mark), cx);
         } else if let Some((port, speed)) = f.held.clone() {
             // Nothing new is on the board: the person gets back the port they had open.
-            quarter_serial_ui::watch("kernel", "quarter.kernel", Some(port), speed, None, cx);
+            quarter_serial_ui::watch_upload("kernel", "quarter.kernel", Some(port), speed, None, cx);
         }
         if o.watch() {
             self.give_build(cx);
@@ -164,12 +333,32 @@ impl Kernel {
     /// that Kernel saw, or with no upload seen, are marked not proven.
     pub fn give_build(&mut self, cx: &mut Context<Self>) {
         let Some(p) = &self.project else { return };
-        let elf = match upload::tool(self.tasks()) {
-            Some(tool) => kernel::monitor::elf_of(tool, &p.root),
-            None => p.size.presets.as_ref().and_then(|l| l.elf.clone()),
-        };
-        let Some(elf) = elf else { return };
+        // While the firmware runs in QEMU the lines are of that very ELF, and not of a board.
+        if let Some(image) = p.flash.emu.as_ref().and_then(|e| e.running()) {
+            return self.give_build_of(image, None, true, cx);
+        }
+        let Some(elf) = self.built_elf() else { return };
         let uploaded = p.flash.uploaded;
+        self.give_build_of(elf, uploaded, false, cx);
+    }
+
+    /// The ELF of the project's last build.
+    pub fn built_elf(&self) -> Option<PathBuf> {
+        let p = self.project.as_ref()?;
+        // Another environment's program would give wrong names, so there is none until this one is built.
+        if let Some(env) = self.pio_env() {
+            return Some(p.root.join(".pio/build").join(env).join("firmware.elf")).filter(|f| f.is_file());
+        }
+        match upload::tool(self.tasks()) {
+            Some(tool) => kernel::monitor::elf_of(tool, &p.root),
+            None => match &p.size.presets {
+                Some(l) => l.elf.clone(),
+                None => p.flash.own.as_ref().and_then(|o| o.elf.clone()).filter(|f| f.is_file()),
+            },
+        }
+    }
+
+    pub fn give_build_of(&mut self, elf: PathBuf, uploaded: Option<SystemTime>, emulated: bool, cx: &mut Context<Self>) {
         let me = cx.weak_entity();
         let reading = cx.background_spawn({
             let elf = elf.clone();
@@ -178,9 +367,10 @@ impl Kernel {
         cx.spawn(async move |_, cx| {
             let Ok(program) = reading.await else { return };
             let program = Arc::new(program);
-            let proven = kernel::monitor::proven(&program, uploaded);
+            let proven = emulated || kernel::monitor::proven(&program, uploaded);
             let file = elf.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let about = match (proven, uploaded) {
+                _ if emulated => format!("{file}, running in QEMU"),
                 (true, _) => file,
                 (false, Some(_)) => format!("{file}, not proven: it is older than the last upload"),
                 (false, None) => format!("{file}, not proven: Kernel did not see this board's upload"),
@@ -207,6 +397,18 @@ impl Kernel {
     pub fn flash_card(&self, p: &Project, cx: &Context<Self>) -> Option<AnyElement> {
         let t = &self.theme;
         let Some(f) = p.flash.now.as_ref() else {
+            if let Some(own) = &p.flash.own {
+                let words = match &own.chip {
+                    Some(chip) => format!("Upload and watch builds this project and writes its program into the chip over your debug probe. By the files of the project the chip is {chip}, as OpenOCD calls it. If that is wrong, or your probe is a J-Link, name it here:"),
+                    None => "Upload and watch builds this project and writes its program into the chip over your debug probe. The files of the project do not say which chip it is, so name it here:".to_string(),
+                };
+                return Some(
+                    div().flex().flex_col().flex_none().gap_1p5().max_w(px(620.)).text_size(px(12.)).text_color(c(t.ink_3)).debug_selector(|| "own-flash".into())
+                        .child(words)
+                        .children(self.chip_name_field(p))
+                        .into_any_element(),
+                );
+            }
             // A project with CMake presets says how it is built, and not how a board is loaded.
             // Only one for a chip: presets are used for programs of this computer too.
             return p.size.presets.as_ref().filter(|l| l.elf.is_some() || !l.elves.is_empty() || l.presets.iter().any(|x| x.cross)).map(|_| {
@@ -222,7 +424,8 @@ impl Kernel {
         let running = f.done.is_none();
         let watching = f.done.as_ref().filter(|d| d.outcome.watch()).map(|d| match &d.port {
             Some(port) => format!("Watching {port} at {} baud{}.", f.held.as_ref().map_or(f.plan.speed, |h| h.1), f.plan.speed_from.as_ref().filter(|_| f.held.is_none()).map_or(String::new(), |w| format!(", from {w}"))),
-            None => "The serial window asks which port to watch.".to_string(),
+            None if f.plan.tool == upload::Tool::Probe => "The new program runs. Pick a port in the serial window if the board has one, or debug it.".to_string(),
+            None => "The serial window waits for the board, or asks which port to watch.".to_string(),
         });
         let took = f.done.as_ref().map(|d| format!("{:.0} s", d.took.as_secs_f64())).unwrap_or_default();
         let head = div().flex().items_center().gap_2()
@@ -230,6 +433,9 @@ impl Kernel {
             .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).text_color(c(ink)).child(title))
             .child(div().flex_none().text_size(px(11.5)).text_color(c(t.ink_3)).child(took))
             .when(running, |d| d.child(button(t, "upload-stop", "Stop", Some("square"), Kind::Quiet, cx.listener(|k, _, _, cx| k.stop_upload(cx)))))
+            .when(f.plan.tool == upload::Tool::Probe && f.done.as_ref().is_some_and(|d| d.outcome.watch()), |d| {
+                d.child(button(t, "upload-debug", "Debug it", Some("bug"), Kind::Quiet, cx.listener(|k, _, w, cx| k.debug_on_chip(w, cx))))
+            })
             .when(!running, |d| {
                 d.child(button(t, "upload-out", if p.flash.shown { "Hide what it printed" } else { "What it printed" }, Some("terminal"), Kind::Quiet, cx.listener(|k, _, _, cx| {
                     if let Some(p) = &mut k.project {

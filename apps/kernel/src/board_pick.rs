@@ -31,7 +31,7 @@ fn words(v: &[&str]) -> Vec<String> {
 }
 
 /// The sections of an INI file: name, then key and value. An indented line goes on with the value above it.
-fn ini(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
+pub(crate) fn ini(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
     let mut out: Vec<(String, BTreeMap<String, String>)> = vec![];
     let mut key: Option<String> = None;
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -61,7 +61,7 @@ fn ini(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
 }
 
 /// A key of a PlatformIO environment: its own, then of what it extends, then of `[env]`.
-fn inherited<'a>(all: &'a [(String, BTreeMap<String, String>)], section: &str, key: &str, depth: u8) -> Option<&'a str> {
+pub(crate) fn inherited<'a>(all: &'a [(String, BTreeMap<String, String>)], section: &str, key: &str, depth: u8) -> Option<&'a str> {
     let map = &all.iter().find(|s| s.0 == section)?.1;
     if let Some(v) = map.get(key) {
         return Some(v);

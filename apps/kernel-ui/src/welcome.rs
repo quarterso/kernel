@@ -303,6 +303,7 @@ impl Kernel {
         let t = &self.theme;
         div().flex().flex_wrap().gap(px(quarter_kit::scale::S4))
             .when(crash, |d| d.child(tile_card(t, "ex-crash", "Worked example: explain a crash", "A made-up crash to its line, a saved report, size by function and pins. Needs nothing installed.", "bug").on_click(cx.listener(|k, _, _, cx| k.open_worked_example(cx)))))
+            .when(crash, |d| d.child(tile_card(t, "ex-noboard", "Firmware with no board", "Run it in QEMU, debug it, find its fault and read its registers. Needs QEMU, make and arm-none-eabi-gcc.", "cpu").on_click(cx.listener(|k, _, _, cx| k.open_board_example(cx)))))
             .child(tile_card(t, "ex-quad", "Review a small drone", "Board, firmware, frame and flight changed. See what no longer fits. Needs Git.", "columns-2").debug_selector(|| "ex-quad".into()).on_click(cx.listener(|k, _, _, cx| k.open_quad(cx))))
             .child(tile_card(t, "ex-sample", "Try the sample", "A small C program with a Makefile. Build it, change it, see what changed. Needs Git, and make and clang to build.", "flask-conical").on_click(cx.listener(|k, _, _, cx| k.open_sample(cx))))
     }

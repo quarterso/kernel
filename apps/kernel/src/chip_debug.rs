@@ -29,14 +29,42 @@ use crate::ocd_memory::Memory;
 use crate::rsp::{LR, PC, Server};
 use crate::values::{self, Place, View, shown};
 
+mod rules;
 mod session;
-pub use session::{About, Answer, Call, ChipEvent, Local, Order, Placed, Request, Session, Sight, UNSEEN, Worth, address, heard, let_all_go};
+pub use rules::understood;
+pub use session::{About, Answer, Call, ChipEvent, Local, Order, Placed, Request, Rule, Session, Sight, UNSEEN, Worth, address, heard, let_all_go};
 
 pub const USAGE: &str = "kernel-cli chip-debug ELF --server HOST:PORT [--do \"COMMAND; COMMAND\" | --script FILE] [--core NAME=ELF@HOST:PORT ...] [--seconds N] [--reset \"reset halt\"] [--memory HOST:PORT] [--flash-breakpoints] [--yes]\n\n  Without --do and --script the commands are read from the terminal, one on a line.\n  --core     one more core or chip. Its commands begin with its name (m4: step), the first one is called main, and all: is for each\n  --seconds  how long a run or a step may take before the core is stopped (default 10)\n  --reset    what the server is told to reset the chip\n  --memory   the Tcl port of OpenOCD (6666 as a rule): live reads there and never stops the core\n  --flash-breakpoints  breakpoints for which the chip has no comparator are written into its flash, which wears it, and are taken out at the end\n  --yes      the command download may write the flash\n\nCommands:\n  break PLACE        stop at a function or FILE:LINE. delete PLACE takes it away\n  watch VAR [read|write|any]  stop when it is written (or read). unwatch VAR takes it away\n  run [SECONDS]      go on until something stops the core, or for so long\n  step, over, out    to the next line, into calls or over them; to the end of this function\n  instruction        one instruction\n  where, frame N     the calls that led here; choose one\n  print VAR          a variable, x.y, x->y, x[2] or *x. locals shows all of the frame\n  set VAR = VALUE    write it and read it back\n  live VAR SECONDS   its value while the program runs\n  registers          r0 to pc\n  reset, download FILE  reset and halt; write an image into the flash\n  expect VAR = VALUE    a check: exit 3 when it is not so\n  on halt|reset|download COMMAND   run a command each time\n\nExit 0 every command was done, 3 an expect failed or another build is on the chip, 5 a command could not be done, 2 bad input.";
 
 /// Between two looks of `live`.
 const LOOK: Duration = Duration::from_millis(100);
 const TRAP: [&str; 2] = ["T05", "S05"];
+/// Which registers the core gives through the next word while it stands (Armv7-M, C1.6.3 and C1.6.4). 18 is PSP.
+const DCRSR: u32 = 0xe000_edf4;
+const DCRDR: u32 = 0xe000_edf8;
+/// Its bits that stop the core at the first instruction of a fault handler: VC_HARDERR, VC_INTERR, VC_BUSERR, VC_STATERR,
+/// VC_CHKERR and VC_MMERR.
+const DEMCR: u32 = 0xe000_edfc;
+const CATCH: u32 = 0x7d0;
+/// The interrupt control and state register: its low nine bits are the number of the exception whose handler runs, 0 in none.
+const ICSR: u32 = 0xe000_ed04;
+
+/// The fault that an exception number stands for (Armv7-M, B1.5.2; SecureFault is of Armv8-M). None: it is no fault.
+fn fault_name(number: u32) -> Option<&'static str> {
+    Some(match number {
+        3 => "HardFault",
+        4 => "MemManage",
+        5 => "BusFault",
+        6 => "UsageFault",
+        7 => "SecureFault",
+        _ => return None,
+    })
+}
+
+/// Whether an instruction led into the handler of an exception, by lr before and after it: the core puts an EXC_RETURN there.
+fn entered(before: u32, now: u32) -> bool {
+    (0xffff_ff00..u32::MAX).contains(&now) && before != now
+}
 
 pub fn cli(args: &[String]) -> (String, String, i32) {
     field::wrap(run(args))
@@ -124,6 +152,10 @@ struct Core {
     heeds: bool,
     /// The program memory cannot be read, so calls are found in the code of the ELF. Only a window goes on then, and says it.
     blind: bool,
+    /// The innermost exception among the calls that were read last: its EXC_RETURN, and where the core saved r0 to xPSR.
+    came: Option<(u32, u32)>,
+    /// DEMCR as it was before Kernel asked the core to stop at faults.
+    caught: Option<u32>,
 }
 
 /// The instruction BKPT 0.
@@ -194,7 +226,7 @@ impl Core {
         if !t.starts_with(['T', 'S']) {
             return Err(format!("the server at {server} has no core that stands still (it says \"{}\")", crate::semihost::shown(t.as_bytes())));
         }
-        Ok(Core { name: name.into(), elf: program, info, s, reset: reset.into(), points: vec![], sure: None, watches: vec![], set: vec![], frame: 0, hooks: vec![], notes: vec![], read: 0, flash: None, burnt: BTreeMap::new(), erased: 0, cut: Arc::default(), heeds: false, blind: false })
+        Ok(Core { name: name.into(), elf: program, info, s, reset: reset.into(), points: vec![], sure: None, watches: vec![], set: vec![], frame: 0, hooks: vec![], notes: vec![], read: 0, flash: None, burnt: BTreeMap::new(), erased: 0, cut: Arc::default(), heeds: false, blind: false, came: None, caught: None })
     }
 
     /// Whether the chip has the code of the ELF. An error says that it has other code; a text says why that is not known.
@@ -266,6 +298,27 @@ impl Core {
     fn word(&mut self, at: u32) -> Result<u32, String> {
         let b = self.s.all(at, 4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// The stack pointer of the tasks. The core itself gives it while it stands, so no server has to know it by name. None: it
+    /// could not be read, as in QEMU.
+    fn psp(&mut self) -> Option<u32> {
+        self.s.write(DCRSR, &18u32.to_le_bytes()).ok()?;
+        self.word(DCRDR).ok().filter(|v| *v != 0 && v % 4 == 0)
+    }
+
+    /// Asks the core to stop when a fault begins, where all that the fault left is still in its place. A core that cannot do
+    /// that runs into its handler, and a pause finds it there.
+    fn catch_faults(&mut self) {
+        let Ok(was) = self.word(DEMCR) else { return };
+        self.caught.get_or_insert(was);
+        let _ = self.s.write(DEMCR, &(was | CATCH).to_le_bytes());
+    }
+
+    /// Whether the last instruction was one that ended in a fault. A step does not stop for DEMCR a second time: a core that goes
+    /// on from here runs into the loop of its handler, and nothing would say why.
+    fn faulted(&mut self, before: u32, now: u32) -> bool {
+        entered(before, now) && self.word(ICSR).is_ok_and(|v| fault_name(v & 0x1ff).is_some())
     }
 
     fn note(&mut self, t: String) {
@@ -426,7 +479,8 @@ impl Core {
     /// Gets away from a breakpoint that the core stands at, and lets it run with everything set. False: there is no room in the
     /// chip, or one that has to stop it is not in it now, and it stands still.
     fn start(&mut self, more: &[u32]) -> Result<Result<bool, Stop>, String> {
-        let pc = self.pc()?;
+        let before = self.s.registers()?;
+        let pc = before[PC] & !1;
         if self.at_point(pc) || more.contains(&pc) {
             if let Some(s) = self.one()? {
                 return Ok(Err(s));
@@ -434,9 +488,13 @@ impl Core {
             if let Some(s) = self.changed()? {
                 return Ok(Err(s));
             }
-            let now = self.pc()?;
+            let after = self.s.registers()?;
+            let now = after[PC] & !1;
             if now != pc && (self.at_point(now) || more.contains(&now)) {
                 return Ok(Err(Stop::Point(now)));
+            }
+            if self.faulted(before[LR], after[LR]) {
+                return Ok(Err(Stop::Signal("T05".into())));
             }
         }
         if !self.arm(more)? {
@@ -495,6 +553,7 @@ impl Core {
                     return Err(format!("the chip has no comparator free to see that {} is read", w.text));
                 }
                 self.note("The chip had no comparator free for all breakpoints and watches, so the core was taken step by step: it ran much slower than it does alone.".into());
+                let mut before = self.s.registers()?[LR];
                 loop {
                     if let Some(s) = self.one()? {
                         return Ok(s);
@@ -502,10 +561,15 @@ impl Core {
                     if let Some(s) = self.changed()? {
                         return Ok(s);
                     }
-                    let pc = self.pc()?;
+                    let now = self.s.registers()?;
+                    let pc = now[PC] & !1;
                     if self.at_point(pc) || more.contains(&pc) {
                         return Ok(Stop::Point(pc));
                     }
+                    if self.faulted(before, now[LR]) {
+                        return Ok(Stop::Signal("T05".into()));
+                    }
+                    before = now[LR];
                     if self.late(until) {
                         return Ok(Stop::Late);
                     }
@@ -572,13 +636,20 @@ impl Core {
             if self.at_point(at) {
                 return Ok(Stop::Point(at));
             }
+            // The handler of a fault does not come back as that of an interrupt does.
+            if self.faulted(before[LR], now[LR]) {
+                return Ok(Stop::Signal("T05".into()));
+            }
             // An interrupt came between: its handler runs to its end, and the step goes on where it was.
             if now[LR] >= 0xffff_ff00 && before[LR] != now[LR] && back.is_none() {
-                // The task has a stack of its own, which is not followed: the core stands in the handler, and that is said.
-                if now[LR] & 4 != 0 {
-                    return Ok(Stop::Line);
-                }
-                let home = self.word(now[13].wrapping_add(24))? & !1;
+                // A task has a stack of its own. Where that cannot be read, the core stands in the handler, and that is said.
+                let saved = if now[LR] & 4 != 0 {
+                    let Some(psp) = self.psp() else { return Ok(Stop::Line) };
+                    psp
+                } else {
+                    now[13]
+                };
+                let home = self.word(saved.wrapping_add(24))? & !1;
                 if let Some(s) = self.until(home, 0, until)? {
                     return Ok(s);
                 }
@@ -611,10 +682,15 @@ impl Core {
 
     /// One instruction, and why the core stands again.
     fn instruction(&mut self) -> Result<Stop, String> {
-        match self.one()? {
-            Some(s) => Ok(s),
-            None => Ok(self.changed()?.unwrap_or(Stop::Line)),
+        let before = self.s.registers()?[LR];
+        if let Some(s) = self.one()? {
+            return Ok(s);
         }
+        if let Some(s) = self.changed()? {
+            return Ok(s);
+        }
+        let now = self.s.registers()?[LR];
+        Ok(if self.faulted(before, now) { Stop::Signal("T05".into()) } else { Stop::Line })
     }
 
     /// To the end of this function, back where it was called.
@@ -629,6 +705,7 @@ impl Core {
     /// The calls that led here, the innermost first, and why the list ends when that is not the first call of the program.
     fn frames(&mut self) -> Result<(Vec<Frame>, Option<String>), String> {
         let mut regs = self.s.registers()?;
+        self.came = None;
         let mut out: Vec<Frame> = vec![];
         let mut look = regs[PC] & !1;
         loop {
@@ -637,6 +714,13 @@ impl Core {
             let mut word = |at: u32| s.all(at, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             let (cfa, up) = match self.info.caller(look, &regs, &mut word) {
                 Ok(x) => x,
+                // The handlers of startup code are loops in assembly, of which the ELF says nothing. They have used no stack, and
+                // lr still has the EXC_RETURN. 0xffffffff is what lr has after a reset.
+                Err(_) if out.is_empty() && (0xffff_ff00..u32::MAX).contains(&regs[LR]) => {
+                    let mut up = regs;
+                    up[PC] = regs[LR];
+                    (regs[13], up)
+                }
                 Err(e) => {
                     out.push(Frame { pc, look, regs, cfa: None });
                     return Ok((out, Some(e)));
@@ -655,17 +739,22 @@ impl Core {
             regs = up;
             if up[LR] >= 0xffff_ff00 {
                 // The function is an exception handler: the core put r0 to r3, r12, lr, pc and xpsr on the stack before it.
-                if up[LR] & 4 != 0 {
-                    return Ok((out, Some("an interrupt came while a task ran on its own stack, which is not followed".into())));
-                }
+                // Those of a task are on its own stack.
+                let saved = if up[LR] & 4 != 0 {
+                    let Some(psp) = self.psp() else { return Ok((out, Some("an interrupt came while a task ran on its own stack, and where that is could not be read".into()))) };
+                    psp
+                } else {
+                    cfa
+                };
+                self.came.get_or_insert((up[LR], saved));
                 let mut w = [0u32; 8];
                 for (i, v) in w.iter_mut().enumerate() {
-                    *v = self.word(cfa.wrapping_add(4 * i as u32))?;
+                    *v = self.word(saved.wrapping_add(4 * i as u32))?;
                 }
                 regs[..4].copy_from_slice(&w[..4]);
                 (regs[12], regs[LR], regs[PC]) = (w[4], w[5], w[6] & !1);
                 // Behind them the registers of the FPU, when bit 4 is 0, and a word that keeps the stack even to 8 bytes.
-                regs[13] = cfa.wrapping_add(32 + if up[LR] & 16 == 0 { 72 } else { 0 } + if w[7] & 1 << 9 != 0 { 4 } else { 0 });
+                regs[13] = saved.wrapping_add(32 + if up[LR] & 16 == 0 { 72 } else { 0 } + if w[7] & 1 << 9 != 0 { 4 } else { 0 });
                 look = regs[PC];
             } else {
                 look = regs[PC].wrapping_sub(2);
@@ -674,6 +763,16 @@ impl Core {
                 return Ok((out, Some(format!("the return address {:#010x} is in no code of this ELF", regs[PC]))));
             }
         }
+    }
+
+    /// The innermost call alone, which takes far fewer questions than all of them.
+    fn innermost(&mut self) -> Result<Frame, String> {
+        let regs = self.s.registers()?;
+        let pc = regs[PC] & !1;
+        let s = &mut self.s;
+        let mut word = |at: u32| s.all(at, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let cfa = self.info.caller(pc, &regs, &mut word).ok().map(|x| x.0);
+        Ok(Frame { pc, look: pc, regs, cfa })
     }
 
     fn chosen(&mut self) -> Result<Frame, String> {
@@ -1354,6 +1453,17 @@ mod tests {
         assert!(written(&info, Some(1), "32768").is_err() && written(&info, Some(1), "x").is_err() && written(&info, Some(3), "1").is_err());
         assert_eq!((base(8, b"A"), base(4, &1.5f32.to_le_bytes()), base(7, &[0, 1])), ("65 'A'".into(), "1.5".into(), "256".into()));
         assert_eq!((watched("T05watch:20000004;"), watched("T05thread:1;"), watched("T05thread:1;rwatch:10;")), (Some(0x2000_0004), None, Some(16)));
+    }
+
+    #[test]
+    fn the_way_into_a_fault_is_told_from_a_call_and_from_a_reset() {
+        assert_eq!([0, 2, 3, 4, 5, 6, 7, 11, 15].map(fault_name), [None, None, Some("HardFault"), Some("MemManage"), Some("BusFault"), Some("UsageFault"), Some("SecureFault"), None, None]);
+        // From main with its own stack, from a task with registers of the FPU, and a call.
+        assert!(entered(0x0800_0123, 0xffff_fff9) && entered(0x0800_0123, 0xffff_ffed) && !entered(0x0800_0123, 0x0800_0457));
+        // A step inside of the handler, and lr as a reset leaves it.
+        assert!(!entered(0xffff_fff9, 0xffff_fff9) && !entered(0x0800_0123, 0xffff_ffff));
+        // The bits of DEMCR that stop at a fault: 4, 6, 7, 8, 9 and 10. Bit 0 would stop at each reset.
+        assert_eq!(CATCH, [4, 6, 7, 8, 9, 10].iter().fold(0, |a, b| a | 1u32 << b));
     }
 
     /// Two things that no compiler writes and a damaged or hostile ELF can say: an array of itself, whose size was asked for until

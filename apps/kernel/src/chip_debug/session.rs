@@ -14,11 +14,13 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel}
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use super::{Build, Core, Cut, Frame, LOOK, Stop};
+use super::{Build, Core, Cut, Frame, ICSR, LOOK, Stop, Watch, fault_name};
 use crate::crash::program::Program;
+use crate::crash::read::{Crash, Reg};
+use crate::crash::{self, say};
 use crate::debug_info::{self, Info, there, tidy};
-use crate::rsp::Server;
-use crate::values::shown;
+use crate::rsp::{LR, PC, Server};
+use crate::values::{Place, shown};
 
 /// How long the program memory may be read to hold it against the ELF, when a session begins.
 const COMPARE: Duration = Duration::from_secs(3);
@@ -33,6 +35,9 @@ const NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8",
 /// Why a breakpoint is not shown as set although the server said yes. A server can take one for the flash that never gets there:
 /// OpenOCD writes its instruction as into RAM. J-Link has flash breakpoints that work, and may not show them in the memory.
 pub const UNSEEN: &str = "the chip gave it no comparator. The server says that it set this one itself, and Kernel does not see it in the memory of the chip: the program may not stop here";
+
+/// The most RAM that is read to find the tasks. More would take too long.
+const MOST_RAM: usize = 512 * 1024;
 
 /// Said when a step may need a comparator that a breakpoint has.
 const TIGHT: &str = "The breakpoints use all comparators of the chip. A step over a function, or a run to a line, now goes instruction by instruction, and can take very long. Pause ends it. With one breakpoint less it is fast again.";
@@ -51,6 +56,19 @@ pub struct Request {
     pub watches: Vec<String>,
 }
 
+/// What a breakpoint asks before it stops, and what it writes in place of stopping. Kernel works it out: the chip stands at the
+/// line for a moment each time that it comes there. A step stops there whatever the rule says.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rule {
+    pub path: PathBuf,
+    /// Counted from 1.
+    pub line: u32,
+    /// It stops only when this holds. Empty: always.
+    pub when: String,
+    /// It writes this and goes on, with the values of the names in { }. Empty: it stops.
+    pub write: String,
+}
+
 /// The value of a name, or why there is none.
 pub type Answer = Box<dyn FnOnce(Result<Worth, String>) + Send>;
 
@@ -65,12 +83,20 @@ pub enum Order {
     Reset,
     /// All breakpoints, in the place of those before.
     Points(Vec<(PathBuf, u32)>),
+    /// All rules of breakpoints, in the place of those before. The breakpoints themselves come with `Points`.
+    Rules(Vec<Rule>),
+    /// The names whose change stops the core, in the place of those before.
+    Guards(Vec<String>),
+    /// Every task of FreeRTOS or Zephyr, with its state, its stack and its calls, as text. Read while the chip stands.
+    Tasks(Box<dyn FnOnce(Result<String, String>) + Send>),
     /// Reads the same stop again. `call` counts from the innermost one, and None stays with the one that is shown.
     Look { call: Option<usize>, watches: Vec<String> },
     /// Reads one name.
     Value(String, Answer),
     /// Writes a variable, and reads it back.
     Set(String, String, Answer),
+    /// The registers of one peripheral by the names of the maker's SVD file, read while the chip stands.
+    Peripheral { svd: PathBuf, name: String, answer: Box<dyn FnOnce(Result<String, String>) + Send> },
 }
 
 /// A value as a person writes it in C, and its type.
@@ -111,6 +137,8 @@ pub struct Sight {
     pub registers: Vec<(&'static str, Option<u32>)>,
     /// Why it is not sure that the line of that call is in the file that is shown for it.
     pub unsure: Option<String>,
+    /// The core is in the handler of a fault: its registers as the text that the page of a crash reads.
+    pub fault: Option<String>,
 }
 
 /// Where a breakpoint ended up. `why` is None when the chip took it.
@@ -147,6 +175,8 @@ pub enum ChipEvent {
     Said(String),
     /// An order that was not done.
     Refused(String),
+    /// The change of this value does not stop the core, although that was asked for. The reason came before it.
+    Unguarded(String),
     /// The last event. `good`: it was ended by the person and the chip was let go.
     Ended { words: String, good: bool },
 }
@@ -299,7 +329,7 @@ fn work(r: &Request, reached: (Program, Info, Server), todo: &Receiver<Order>, c
     let names = core.info.alike().into_iter().map(|(i, name)| (shown[i].clone(), name)).collect();
     tell(ChipEvent::Connected(About { program: r.elf.clone(), built: core.elf.modified, server: r.server.clone(), doubt, names }));
     let files = shown.iter().map(|f| real(f)).collect();
-    let mut d = Desk { core, files, shown, server: r.server.clone(), watches: r.watches.clone(), goes: false, to: vec![], runs: false, told: vec![], tell };
+    let mut d = Desk { core, files, shown, server: r.server.clone(), watches: r.watches.clone(), goes: false, to: vec![], runs: false, told: vec![], rules: vec![], tell };
     let served = d.begin(&r.points).and_then(|()| d.serve(todo));
     match served {
         Ok(()) => d.leave(),
@@ -450,11 +480,14 @@ struct Desk<'a> {
     runs: bool,
     /// The remarks of the engine that were passed on. One about each step is enough once.
     told: Vec<String>,
+    /// The rules of breakpoints, with the addresses that each is for.
+    rules: Vec<(Vec<u32>, Rule)>,
     tell: &'a dyn Fn(ChipEvent),
 }
 
 impl Desk<'_> {
     fn begin(&mut self, points: &[(PathBuf, u32)]) -> Result<(), String> {
+        self.core.catch_faults();
         self.place(points)?;
         self.stands("Kernel connected and stopped it here")
     }
@@ -501,12 +534,15 @@ impl Desk<'_> {
             // The person sees a program that runs: these are for one that stands, and came too late.
             Order::Go | Order::Over | Order::Into | Order::Out | Order::To(..) if self.goes => Ok(()),
             Order::Go => {
+                // A program that resets itself, as a watchdog does, can make the server write its own settings again.
+                self.core.catch_faults();
                 self.goes = true;
                 self.running();
                 Ok(())
             }
             Order::To(path, line) => {
                 self.to = self.addresses(&path, line)?;
+                self.core.catch_faults();
                 self.goes = true;
                 self.running();
                 Ok(())
@@ -530,9 +566,26 @@ impl Desk<'_> {
                 if self.core.runs()? {
                     return Err("the chip was reset and did not halt".into());
                 }
+                // A server can write its own settings at a reset.
+                self.core.catch_faults();
+                for n in 0..self.core.watches.len() {
+                    let (at, long) = (self.core.watches[n].at, self.core.watches[n].old.len());
+                    self.core.watches[n].old = self.core.s.all(at, long)?;
+                }
                 self.stands("after a reset")
             }
             Order::Points(all) => self.place(&all),
+            Order::Rules(all) => {
+                self.rules = all.into_iter().map(|r| (self.addresses(&r.path, r.line).unwrap_or_default(), r)).collect();
+                Ok(())
+            }
+            Order::Guards(names) => self.guard(names),
+            Order::Tasks(answer) => {
+                let got = if self.goes { Err("the chip runs, and its tasks are read while it stands".into()) } else { self.tasks() };
+                let lost = got.as_ref().err().filter(|_| self.core.s.lost).cloned();
+                answer(got);
+                lost.map_or(Ok(()), Err)
+            }
             Order::Look { call, watches } => {
                 self.watches = watches;
                 if self.goes {
@@ -552,6 +605,12 @@ impl Desk<'_> {
             Order::Set(name, value, answer) => {
                 let got = if self.goes { Err("the chip runs, and a value is set while it stands".into()) } else { self.set(&name, &value) };
                 self.answered(got, answer)
+            }
+            Order::Peripheral { svd, name, answer } => {
+                let got = if self.goes { Err("the chip runs, and registers are read while it stands".into()) } else { crate::svd::read(&svd, &name, &mut self.core.s) };
+                let lost = got.as_ref().err().filter(|_| self.core.s.lost).cloned();
+                answer(got);
+                lost.map_or(Ok(()), Err)
             }
         }
     }
@@ -580,8 +639,24 @@ impl Desk<'_> {
         match s? {
             // It was stopped to take an order, or to let it go, and not for the person to see.
             Stop::Late if !self.core.cut.pause.load(Ordering::Acquire) => Ok(()),
+            // Written, and with the value that it had. The core stands behind that instruction, which can be at a breakpoint: to go
+            // on would step over it.
+            Stop::Watch(i, old) if self.core.watches.get(i).is_some_and(|w| w.old == old) => {
+                let pc = self.core.pc()?;
+                if self.core.at_point(pc) || to.contains(&pc) { self.came(pc, &to) } else { Ok(()) }
+            }
+            Stop::Point(pc) => self.came(pc, &to),
             s => self.stopped(s),
         }
+    }
+
+    /// The core has come to a breakpoint, or to a line that it was sent to.
+    fn came(&mut self, pc: u32, to: &[u32]) -> Result<(), String> {
+        if to.contains(&pc) || !self.passes(pc)? {
+            return self.stopped(Stop::Point(pc));
+        }
+        // A short loop can be at its breakpoint each time that the person pauses.
+        if self.core.cut.pause.load(Ordering::Acquire) { self.stopped(Stop::Late) } else { Ok(()) }
     }
 
     fn stopped(&mut self, s: Stop) -> Result<(), String> {
@@ -590,7 +665,10 @@ impl Desk<'_> {
             Stop::Point(_) => "at the line you chose".into(),
             Stop::Line => "after a step".into(),
             Stop::Late => "paused".into(),
-            Stop::Watch(..) => "a watched value was used".into(),
+            Stop::Watch(i, old) => self.core.watches.get(i).map_or("a watched value was used".to_string(), |w| {
+                let info = &self.core.info;
+                format!("{} was {} and is {} now", w.text, shown(info, w.ty, &old, 0), shown(info, w.ty, &w.old, 0))
+            }),
             // 2 is what a server says when it was told to stop, and nobody here did that.
             Stop::Signal(t) if t.get(1..3) == Some("02") => "something else than Kernel stopped it".into(),
             Stop::Signal(t) => format!("it stopped by itself, at a fault or a breakpoint in the program (signal {})", t.get(1..3).unwrap_or("not known")),
@@ -606,8 +684,174 @@ impl Desk<'_> {
         self.remarks();
         let seen = self.sight()?;
         self.runs = false;
+        let why = if seen.fault.is_some() && why.starts_with("it stopped by itself") { "the program had a fault" } else { why };
         (self.tell)(ChipEvent::Stands(why.into(), seen));
         Ok(())
+    }
+
+    /// Whether the core is to go on from this breakpoint, by its rule.
+    fn passes(&mut self, pc: u32) -> Result<bool, String> {
+        let Some(rule) = self.rules.iter().find(|r| r.0.contains(&pc)).map(|r| r.1.clone()) else { return Ok(false) };
+        self.core.frame = 0;
+        let f = self.core.innermost()?;
+        if !rule.when.is_empty() {
+            match self.core.holds(&rule.when, &f) {
+                Ok(true) => {}
+                Ok(false) => return Ok(true),
+                Err(e) if self.core.s.lost => return Err(e),
+                Err(e) => {
+                    self.core.note(format!("The condition \"{}\" of line {} could not be worked out, so the chip stops there: {e}", rule.when, rule.line));
+                    return Ok(false);
+                }
+            }
+        }
+        if rule.write.is_empty() {
+            return Ok(false);
+        }
+        let text = self.filled(&rule.write, &f);
+        if self.core.s.lost {
+            return Err("the server did not answer".into());
+        }
+        (self.tell)(ChipEvent::Said(text));
+        Ok(true)
+    }
+
+    /// A line to write, with the values of the names in { }.
+    fn filled(&mut self, text: &str, f: &Frame) -> String {
+        let (mut out, mut rest) = (String::new(), text);
+        while let Some((before, name, after)) = rest.split_once('{').and_then(|(b, r)| r.split_once('}').map(|(n, a)| (b, n, a))) {
+            out += before;
+            out += &self.worth(name.trim(), f).map_or_else(|why| format!("({why})"), |w| w.value);
+            rest = after;
+        }
+        out + rest
+    }
+
+    /// Takes the names whose change stops the core. One that the chip cannot watch is refused with its reason.
+    fn guard(&mut self, names: Vec<String>) -> Result<(), String> {
+        self.core.watches.clear();
+        let f = self.core.innermost()?;
+        for text in names {
+            let why = match self.guarded(&text, &f) {
+                Err(e) if self.core.s.lost => return Err(e),
+                Err(e) => Some(e),
+                Ok(w) => {
+                    self.core.watches.push(w);
+                    if self.core.arm(&[])? {
+                        self.core.disarm()?;
+                        None
+                    } else {
+                        self.core.watches.pop();
+                        Some("the chip has no comparator free for it. One such value less makes room".into())
+                    }
+                }
+            };
+            if let Some(why) = why {
+                (self.tell)(ChipEvent::Refused(format!("The chip does not stop when {text} changes: {why}.")));
+                (self.tell)(ChipEvent::Unguarded(text));
+            }
+        }
+        Ok(())
+    }
+
+    fn guarded(&mut self, text: &str, f: &Frame) -> Result<Watch, String> {
+        self.core.frame = 0;
+        let (p, ty, fixed) = self.core.find(text, f)?;
+        let Place::Memory(at) = p else { return Err("it lies in a register or is a constant".into()) };
+        if !fixed {
+            return Err("it lies on the stack or behind a pointer, where something else can lie later. Name a variable of the whole program, or one field of it".into());
+        }
+        let n = self.core.info.size(ty).filter(|n| matches!(n, 1 | 2 | 4)).ok_or("only 1, 2 or 4 bytes can be watched. Name one field or element")?;
+        if !u64::from(at).is_multiple_of(n) {
+            return Err(format!("it lies at {at:#010x}, and a comparator of the chip watches {n} bytes only at a multiple of {n}"));
+        }
+        let old = self.core.fetch(p, n, f)?;
+        Ok(Watch { text: text.into(), at, ty, kind: '2', old })
+    }
+
+    /// The registers that a fault left, as the page of a crash reads them. None: no handler of a fault runs, or what the core
+    /// saved for it could not be read. The calls have to be read before.
+    fn fault(&mut self) -> Option<String> {
+        let c = &mut self.core;
+        let name = fault_name(c.word(ICSR).ok()? & 0x1ff)?;
+        let (exc, from) = c.came?;
+        let mut w = [0u32; 8];
+        for (i, v) in w.iter_mut().enumerate() {
+            *v = c.word(from.wrapping_add(4 * i as u32)).ok()?;
+        }
+        let mut out = format!("{name}, read by the debugger of Kernel\n");
+        let status = [("CFSR", 0xe000_ed28), ("HFSR", 0xe000_ed2c), ("MMFAR", 0xe000_ed34), ("BFAR", 0xe000_ed38)].map(|(n, at)| (n, c.word(at).ok()));
+        // A Cortex-M0 has none of them and gives zeros.
+        if status[..2].iter().any(|s| s.1.is_some_and(|v| v != 0)) {
+            status.iter().filter_map(|s| Some((s.0, s.1?))).for_each(|(n, v)| out += &format!("  {n} = {v:#010x}\n"));
+        }
+        // SFSR and SFAR are of Armv8-M alone.
+        if name == "SecureFault" {
+            for (n, at) in [("SFSR", 0xe000_ede4), ("SFAR", 0xe000_ede8)] {
+                if let Ok(v) = c.word(at) {
+                    out += &format!("  {n} = {v:#010x}\n");
+                }
+            }
+        }
+        out += &format!("  EXC_RETURN = {exc:#010x}\nStacked registers\n");
+        for (n, v) in ["r0", "r1", "r2", "r3", "r12", "lr", "pc", "xpsr"].iter().zip(w) {
+            out += &format!("  {n} = {v:#010x}\n");
+        }
+        // The stack may end before the last of these.
+        out += "Stack\n";
+        for row in 0..16u32 {
+            let at = from.wrapping_add(16 * row);
+            let Ok(b) = c.s.all(at, 16) else { break };
+            let words: Vec<String> = b.chunks_exact(4).map(|x| format!("{:08x}", u32::from_le_bytes([x[0], x[1], x[2], x[3]]))).collect();
+            out += &format!("  {at:08x}: {}\n", words.join(" "));
+        }
+        Some(out)
+    }
+
+    /// The tasks of the RTOS, from the lists that it keeps in the RAM. The server has to know nothing of them.
+    fn tasks(&mut self) -> Result<String, String> {
+        let regs = self.core.s.registers()?;
+        let number = self.core.word(ICSR)? & 0x1ff;
+        let psp = self.core.psp();
+        let mut c = Crash { saved: true, lr_saved: true, kept: true, code_sp: Some(regs[13]), psp, ..Crash::default() };
+        c.regs.extend((0..13u8).map(|n| (Reg::R(n), regs[usize::from(n)])));
+        // The number is all that is known of xPSR, and a core that runs has the Thumb bit.
+        c.regs.extend([(Reg::Lr, regs[LR]), (Reg::Pc, regs[PC] & !1), (Reg::Xpsr, 1 << 24 | number)]);
+        let Core { elf, s, cut, .. } = &mut self.core;
+        let mut read = 0;
+        for (from, to) in elf.ram() {
+            let mut bytes = vec![];
+            while from + (bytes.len() as u32) < to {
+                if cut.gone.load(Ordering::Acquire) {
+                    return Err("the chip is being let go".into());
+                }
+                let n = ((to - from) as usize - bytes.len()).min(256);
+                if read + n > MOST_RAM {
+                    return Err(format!("the variables of this program take more than {} KB, which is too much to read here", MOST_RAM / 1024));
+                }
+                let Some(b) = s.read(u64::from(from) + bytes.len() as u64, n as u64)? else { break };
+                bytes.extend(b);
+                read += n;
+            }
+            c.memory.push((from, bytes));
+        }
+        let a = crash::look(&c, Some(&*elf), None, &[]);
+        let Some(t) = a.tasks else {
+            return Err(if a.signs.is_empty() { "Kernel finds no FreeRTOS and no Zephyr in this program.".into() } else { format!("The tasks were not read: {}.", a.signs.join("; ")) });
+        };
+        let mut out = format!("{}, {} tasks\n", t.system, t.all.len());
+        for x in &t.all {
+            out += &format!("\n{}{}\n", if x.running { "* " } else { "" }, say::task_line(x));
+            if x.running {
+                out += "    its calls are those of the list Calls\n";
+                continue;
+            }
+            x.calls.all.iter().for_each(|step| out += &format!("    {}\n", step.place.text()));
+            if !x.calls.whole {
+                out += &format!("    {}\n", x.calls.end);
+            }
+        }
+        Ok(format!("{out}\n{}\n", t.end))
     }
 
     /// An order was not done, and the server still answers. When the window thinks that the core runs, it is brought to stand and
@@ -746,6 +990,7 @@ impl Desk<'_> {
         out.registers = NAMES.into_iter().zip(self.core.view(f).regs).collect();
         // A file that is not here is not shown, so there is nothing to doubt.
         out.unsure = self.core.info.row(f.look).filter(|r| self.shown.get(r.file).is_some_and(|p| p.is_file())).and_then(|r| self.core.info.unsure(r.file));
+        out.fault = self.fault();
         if self.core.s.lost {
             return Err("the server did not answer".into());
         }
@@ -799,6 +1044,10 @@ impl Core {
     fn let_go(&mut self) -> (bool, bool) {
         if self.disarm().is_err() {
             return (false, false);
+        }
+        // Without a debugger nobody would let the core go on from a fault that its program knows how to handle.
+        if let Some(was) = self.caught.take() {
+            let _ = self.s.write(super::DEMCR, &was.to_le_bytes());
         }
         let runs = self.s.monitor("resume").is_ok();
         // An answer that did not come in its time could be taken for the next one.

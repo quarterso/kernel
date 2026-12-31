@@ -16,6 +16,7 @@ mod cwork;
 mod debugging;
 mod diff;
 mod editor;
+mod emulator;
 mod filejobs;
 mod find_code;
 mod flash;
@@ -235,7 +236,7 @@ fn main() {
             Menu::new("File").items([item("Open Folder…", "folder.open"), item("Open Recent…", "folder.recent"), item("Find File…", "file.quick-open"), item("Analyze a Hard Fault…", "file.crash"), item("Save", "file.save"), item("Save All", "file.save-all"), item("Save Report…", "file.report"), item("Export to Excel…", "file.excel"), item("Close Tab", "file.close-tab")]),
             Menu::new("Edit").items([item("Undo", "edit.undo"), item("Redo", "edit.redo"), item("Cut", "edit.cut"), item("Copy", "edit.copy"), item("Paste", "edit.paste"), item("Find…", "edit.find"), item("Search in All Files…", "search.files")]),
             Menu::new("View").items([item("Files", "view.files"), item("Changes", "view.changes"), item("Review Two Versions…", "review.versions"), item("Coding agent", "view.agent"), item("Terminal", "view.terminal"), item("Commands", "palette.commands")]),
-            Menu::new("Run").items([item("Run", "task.run"), item("Upload and Watch", "task.upload"), item("Build", "task.build"), item("Test", "task.test"), item("Test the Failed Ones", "test.failed"), item("Debug", "debug.start"), item("Breakpoint in This Line", "debug.breakpoint"), item("Take a Checkpoint", "checkpoint.take")]),
+            Menu::new("Run").items([item("Run", "task.run"), item("Upload and Watch", "task.upload"), item("Run With No Board", "task.emulate"), item("Build", "task.build"), item("Test", "task.test"), item("Test the Failed Ones", "test.failed"), item("Debug", "debug.start"), item("Breakpoint in This Line", "debug.breakpoint"), item("Take a Checkpoint", "checkpoint.take")]),
         ]);
         // Tests, builds and programs under the debugger end with Kernel.
         cx.on_app_quit(|_| {

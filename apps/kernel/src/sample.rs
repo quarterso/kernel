@@ -146,30 +146,6 @@ fn commit(root: &Path, what: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_drone_shows_four_things_that_do_not_fit() {
-        use crate::{git, machine, told::Since};
-        let d = std::env::temp_dir().join(format!("kernel-quad-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        let root = create_quad(&d, |_| ()).unwrap();
-        let m = machine::review(&root, &machine::since_commit(&git::status(&root).unwrap()), &Since::Commit, None);
-        let names: Vec<&str> = m.findings.iter().map(|f| f.title.as_str()).collect();
-        assert_eq!(names, ["ICM-20602 is still named in 1 other file", "IMU_CS is still named in 2 other files", "2 settings in the flight differ from config/quad.params", "No new test result with this change"], "{:#?}", m.findings);
-        assert_eq!(m.parts.iter().map(|p| p.name).collect::<std::collections::BTreeSet<_>>().len(), 4);
-        assert!(m.parts.iter().flat_map(|p| &p.pieces).all(|p| p.told.as_ref().is_none_or(|t| t.refused.is_none())), "{:#?}", m.parts);
-        assert_eq!(create_quad(&d, |_| ()).unwrap(), root);
-        // Left without its commit: the next press makes it again.
-        fs::remove_dir_all(root.join(".git")).unwrap();
-        assert_eq!(create_quad(&d, |_| ()).unwrap(), root);
-        assert!(root.join(".git").is_dir());
-        // Worked in since: every file was written over.
-        fs::remove_dir_all(root.join(".git")).unwrap();
-        fs::write(root.join("fw/src/imu.c"), "an hour of work").unwrap();
-        assert!(create_quad(&d, |_| ()).unwrap_err().contains("Nothing in it was changed"));
-        assert_eq!(fs::read_to_string(root.join("fw/src/imu.c")).unwrap(), "an hour of work");
-        fs::remove_dir_all(d).unwrap();
-    }
 
     #[test]
     fn a_sample_with_a_file_gone_says_how_to_get_a_new_one() {

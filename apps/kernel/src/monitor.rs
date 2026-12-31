@@ -380,6 +380,8 @@ pub fn elf_of(tool: crate::upload::Tool, root: &Path) -> Option<std::path::PathB
         Tool::EspIdf | Tool::Pico => look(root.join("build"), 0, &elf),
         Tool::West => look(root.join("build/zephyr"), 0, &|p| p.file_name().is_some_and(|n| n == "zephyr.elf")),
         Tool::Arduino => look(root.join("build"), 2, &elf),
+        // A Makefile can put it anywhere: the newest program for a chip is taken.
+        Tool::Make | Tool::Probe => return crate::upload::firmware(root).into_iter().next(),
         // cargo leaves the program without an ending, in target/<chip>/release.
         Tool::CargoEmbed => look(root.join("target"), 2, &|p| p.extension().is_none() && p.parent().is_some_and(|d| d.ends_with("release")) && std::fs::File::open(p).and_then(|mut f| { let mut b = [0u8; 4]; std::io::Read::read_exact(&mut f, &mut b).map(|()| b) }).is_ok_and(|b| &b == b"\x7fELF")),
     }

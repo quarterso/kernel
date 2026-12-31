@@ -858,6 +858,7 @@ impl Kernel {
         self.read_project(cx);
         self.remember_linux();
         self.remember_debug(cx);
+        self.remember_env();
         self.read_git(true, cx);
         self.read_around(cx);
     }
@@ -1972,6 +1973,7 @@ impl Kernel {
             "tab.next" | "tab.previous" => self.step_tab(id == "tab.next", window, cx),
             "task.run" => self.run_group(TaskGroup::Run, window, cx),
             "task.upload" => self.upload_and_watch(cx),
+            "task.emulate" => self.ask_emulator(cx),
             "task.build" => self.run_group(TaskGroup::Build, window, cx),
             "task.test" => self.run_tests(window, cx),
             "test.failed" | "test.this" | "test.stop" | "test.go" => self.test_command(id, window, cx),

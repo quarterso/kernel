@@ -209,8 +209,8 @@ mod tests {
         let dir = cubemx("presets-build");
         let (k, cx) = open(cx, &dir);
         wait(&k, cx, "the presets", |k| k.project.as_ref().is_some_and(|p| p.size.presets.is_some()));
-        // Two presets and no choice: a question, and no numbers. There is no flash tool, and the card says so.
-        assert!(drawn(cx, "preset Debug") && drawn(cx, "preset Release") && drawn(cx, "no-flash-tool"));
+        // Two presets and no choice: a question, and no numbers. There is no flash tool, so Kernel loads the board itself.
+        assert!(drawn(cx, "preset Debug") && drawn(cx, "preset Release") && drawn(cx, "own-flash"));
         click(cx, "preset Debug");
         let why = |k: &Kernel| k.project.as_ref().and_then(|p| p.size.presets.as_ref()).and_then(|l| l.why.clone()).unwrap_or_default();
         wait(&k, cx, "that Debug is not built", move |k| why(k).starts_with("The preset Debug is not built"));

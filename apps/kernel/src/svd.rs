@@ -282,6 +282,27 @@ fn dump(path: &str) -> Result<BTreeMap<u64, u8>, String> {
     Ok(out)
 }
 
+/// Where the values come from.
+enum Source<'a> {
+    /// A saved dump, or the address of a GDB server, as the command line names them.
+    Named(Option<&'a str>, Option<&'a str>),
+    /// The connection of a debugger that holds the chip.
+    Chip(&'a mut Server),
+}
+
+/// The peripherals of an SVD file by name, in the order of the file.
+pub fn names(path: &std::path::Path) -> Result<Vec<String>, String> {
+    let path = path.to_str().ok_or("the path of the SVD file has signs that are no text")?;
+    let (list, _) = report(path, None, Source::Named(None, None))?;
+    Ok(list.lines().filter_map(|l| l.split_once("  ").map(|x| x.1.to_string())).collect())
+}
+
+/// The registers of one peripheral with their values, read from a chip that stands.
+pub(crate) fn read(path: &std::path::Path, peripheral: &str, server: &mut Server) -> Result<String, String> {
+    let path = path.to_str().ok_or("the path of the SVD file has signs that are no text")?;
+    report(path, Some(peripheral), Source::Chip(server)).map(|x| x.0)
+}
+
 fn run(args: &[String]) -> Result<(String, i32), String> {
     let o = field::opts(args, &["dump", "server"], &[], USAGE)?;
     let (path, wanted) = match o.pos.as_slice() {
@@ -289,6 +310,10 @@ fn run(args: &[String]) -> Result<(String, i32), String> {
         [f, w] => (f, Some(w.as_str())),
         _ => return Err(USAGE.into()),
     };
+    report(path, wanted, Source::Named(o.one("dump")?, o.one("server")?))
+}
+
+fn report(path: &str, wanted: Option<&str>, from: Source) -> Result<(String, i32), String> {
     let body = field::read_text(path)?;
     let doc = Document::parse(&body).map_err(|e| format!("{path}: not a whole SVD file: {e}"))?;
     let device = doc.root_element();
@@ -325,8 +350,15 @@ fn run(args: &[String]) -> Result<(String, i32), String> {
         }
     }
     list.sort_by_key(|r| r.offset);
-    let memory = o.one("dump")?.map(dump).transpose()?;
-    let mut server = o.one("server")?.map(Server::connect).transpose()?;
+    let mut own;
+    let (memory, mut server): (Option<BTreeMap<u64, u8>>, Option<&mut Server>) = match from {
+        Source::Chip(s) => (None, Some(s)),
+        Source::Named(saved, at) => {
+            let memory = saved.map(dump).transpose()?;
+            own = at.map(Server::connect).transpose()?;
+            (memory, own.as_mut())
+        }
+    };
     if memory.is_some() && server.is_some() {
         return Err("give --dump or --server, not both".into());
     }
@@ -389,6 +421,14 @@ fn run(args: &[String]) -> Result<(String, i32), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_peripherals_are_named_for_the_window() {
+        let f = std::env::temp_dir().join(format!("kernel-svd-names-{}.svd", std::process::id()));
+        std::fs::write(&f, "<device><peripherals><peripheral><name>GPIOA</name><baseAddress>0x40020000</baseAddress></peripheral><peripheral><name>USART1</name><baseAddress>0x40011000</baseAddress></peripheral></peripherals></device>\n").unwrap();
+        assert_eq!(names(&f), Ok(vec!["GPIOA".to_string(), "USART1".to_string()]));
+        std::fs::remove_file(f).unwrap();
+    }
 
     #[test]
     fn a_small_file_does_not_fill_the_memory_or_run_without_an_end() {

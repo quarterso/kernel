@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device>
+  <name>MPS2_AN386</name>
+  <size>32</size>
+  <peripherals>
+    <peripheral>
+      <name>UART0</name>
+      <baseAddress>0x40004000</baseAddress>
+      <registers>
+        <register><name>DATA</name><addressOffset>0x0</addressOffset><readAction>modify</readAction></register>
+        <register><name>STATE</name><addressOffset>0x4</addressOffset>
+          <fields>
+            <field><name>TXFULL</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>RXFULL</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register><name>CTRL</name><addressOffset>0x8</addressOffset>
+          <fields>
+            <field><name>TXEN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>RXEN</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register><name>BAUDDIV</name><addressOffset>0x10</addressOffset></register>
+      </registers>
+    </peripheral>
+  </peripherals>
+</device>

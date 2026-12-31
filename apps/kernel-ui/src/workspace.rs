@@ -175,6 +175,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("task.build", "Build"),
     ("task.run", "Run"),
     ("task.upload", "Upload to the board and watch its serial line"),
+    ("task.emulate", "Run the firmware with no board, in QEMU"),
     ("task.test", "Run the tests"),
     ("test.failed", "Run the tests that failed"),
     ("test.this", "Run the picked test"),
@@ -190,6 +191,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("debug.to-line", "Debug: run to this line"),
     ("debug.pause", "Debug: pause"),
     ("debug.stop", "Debug: stop the program"),
+    ("debug.rtt", "Read the RTT log of the chip, or stop reading it"),
     ("view.debug", "Show the debugger"),
     ("memory.check", "Check this C program's memory"),
     ("agent.start", "Start the coding agent"),
@@ -657,7 +659,11 @@ impl Kernel {
     }
 
     pub fn run_task(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(task) = self.tasks().get(ix).cloned() else { return };
+        let Some(mut task) = self.tasks().get(ix).cloned() else { return };
+        // A picked PlatformIO environment: the task is for that one.
+        if let Some(command) = self.pio_env().and_then(|env| kernel::upload::in_env(&task.name, &env)) {
+            task.command = command;
+        }
         self.menu = None;
         // Run, Build and Test run the project's own code: they wait for the folder to be trusted.
         if self.ask_trust() {
@@ -1501,6 +1507,7 @@ mod trust_doors {
             ("trials.rs", include_str!("trials.rs")),
             ("flash.rs", include_str!("flash.rs")),
             ("cwork.rs", include_str!("cwork.rs")),
+            ("emulator.rs", include_str!("emulator.rs")),
         ];
         let doors = [
             ("workspace.rs", "fn run_agent("),
@@ -1515,6 +1522,7 @@ mod trust_doors {
             ("mend.rs", "pub fn format_editor("),
             ("trials.rs", "pub fn run_trials("),
             ("flash.rs", "pub fn upload_and_watch("),
+            ("emulator.rs", "pub fn run_emulator("),
             ("cwork.rs", "pub fn build_c("),
             ("cwork.rs", "pub fn build_steps("),
             ("cwork.rs", "pub fn check_memory("),

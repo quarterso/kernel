@@ -86,8 +86,11 @@ impl Kernel {
 
         // A board's project has one main button: upload and watch. Its other tasks stay a press away, quietly.
         let board = self.can_upload();
+        // Firmware for a chip can also run in QEMU. Any project has it in the Run menu.
+        let chip = board || p.size.presets.as_ref().is_some_and(|l| l.elf.is_some() && l.presets.iter().any(|x| x.cross));
         let does = div().flex().flex_none().flex_wrap().gap_2()
             .when(board, |d| d.child(button(t, "ov-upload", if self.uploading() { "Uploading…" } else { "Upload and watch" }, Some("arrow-up-from-dot"), Kind::Primary, cx.listener(|k, _, _, cx| k.upload_and_watch(cx)))))
+            .when(chip, |d| d.child(button(t, "ov-emulate", "Run with no board", Some("cpu"), Kind::Quiet, cx.listener(|k, _, _, cx| k.ask_emulator(cx)))))
             .children(main.map(|(ix, name)| button(t, "ov-run", name, Some("play"), if board { Kind::Quiet } else { Kind::Primary }, cx.listener(move |k, _, w, cx| k.start_task(ix, w, cx)))))
             .child(button(t, "ov-agent", self.agent(cx).name, Some("sparkles"), Kind::Quiet, cx.listener(|k, _, w, cx| k.start_agent(w, cx))))
             .child(button(t, "ov-review", "Review two versions…", Some("columns-2"), Kind::Quiet, cx.listener(|k, _, _, cx| k.open_release(None, cx))))
@@ -173,7 +176,9 @@ impl Kernel {
         div().id("overview").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().follows_focus().p_5().gap_4()
             .child(head)
             .child(does)
+            .children(self.env_row(cx))
             .children(self.flash_card(p, cx))
+            .children(self.emulator_card(p, cx))
             .children(self.size_card(p, cx))
             .child(tiles)
             .child(div().flex().flex_none().items_start().gap_3().child(div().flex_1().min_w_0().child(readme)).child(side))

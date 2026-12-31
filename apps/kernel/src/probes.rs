@@ -140,20 +140,33 @@ const HONEST: &str = "if {[catch {gdb report_data_abort enable}]} {catch {gdb_re
 fn server(with: &str, kind: Kind, serial: &str, target: &str, port: u16) -> Result<(&'static str, Vec<String>), String> {
     let port = port.to_string();
     let all = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    // Many copies of the ST-LINK have no serial number, or one that is no text. The only probe is found without it.
+    if serial.is_empty() {
+        let (program, mut words) = server(with, kind, "0", target, port.parse().unwrap_or(PORT))?;
+        let named = words.iter().position(|w| matches!(w.as_str(), "-select" | "-u" | "adapter serial 0")).map(|i| if words[i] == "adapter serial 0" { i - 1 } else { i });
+        if let Some(i) = named {
+            words.drain(i..i + 2);
+        }
+        return Ok((program, words));
+    }
     Ok(match with {
         "jlink" if kind == Kind::JLink => (if cfg!(windows) { "JLinkGDBServerCL" } else { "JLinkGDBServer" }, all(&["-select", &format!("USB={serial}"), "-device", target, "-if", "SWD", "-port", &port])),
         "jlink" => return Err(format!("the server of SEGGER does not work with a {}", kind.name())),
         "pyocd" => ("pyocd", all(&["gdbserver", "-u", serial, "-t", target, "-p", &port])),
         "openocd" => {
-            let interface = match kind {
-                Kind::JLink => "jlink",
-                Kind::StLink => "stlink",
-                Kind::CmsisDap => "cmsis-dap",
-            };
-            ("openocd", all(&["-f", &format!("interface/{interface}.cfg"), "-c", &format!("adapter serial {serial}"), "-f", &format!("target/{target}.cfg"), "-c", HONEST, "-c", &format!("gdb_port {port}")]))
+            ("openocd", all(&["-f", &format!("interface/{}.cfg", interface(kind)), "-c", &format!("adapter serial {serial}"), "-f", &format!("target/{target}.cfg"), "-c", HONEST, "-c", &format!("gdb_port {port}")]))
         }
         x => return Err(format!("--with {x}: openocd, pyocd or jlink")),
     })
+}
+
+/// The file of OpenOCD for a probe.
+fn interface(kind: Kind) -> &'static str {
+    match kind {
+        Kind::JLink => "jlink",
+        Kind::StLink => "stlink",
+        Kind::CmsisDap => "cmsis-dap",
+    }
 }
 
 /// The probes that are plugged in, by their serial numbers.
@@ -196,28 +209,153 @@ pub struct Ready {
     pub server: String,
 }
 
+/// The name of a chip was not given, and the project does not say it.
+pub const NAME_IT: &str = "Write the chip as the server calls it, such as stm32f4x for OpenOCD or STM32F407VG for a J-Link. Only letters, digits, _, - and . can stand in it.";
+
 /// The same choice as `kernel-cli probes --target TARGET --start`, for the window. More than one probe is not chosen between.
 pub fn ready(target: &str) -> Result<Ready, String> {
     let target = target.trim();
     if !plain(target) {
-        return Err("Write the chip as the server calls it, such as stm32f4x for OpenOCD or STM32F407VG for a J-Link. Only letters, digits, _, - and . can stand in it.".into());
+        return Err(NAME_IT.into());
     }
-    let probes = plugged()?;
-    let (kind, usb) = match probes.as_slice() {
-        [one] => (one.0, &one.1),
-        [] => return Err("No debug probe was found on USB (J-Link, ST-LINK or CMSIS-DAP).".into()),
-        all => return Err(format!("{} probes are plugged in, and which one is meant is not known. Leave only one, or start the server of one with kernel-cli probes --pick.", all.len())),
-    };
-    if usb.serial.is_empty() || !plain(&usb.serial) {
-        return Err("The probe has no serial number that a server can be held to. Start its server by hand, and give its address.".into());
-    }
-    let (program, words) = server(usual(kind), kind, &usb.serial, target, PORT)?;
+    let (kind, serial) = the_one()?;
+    let (program, words) = server(usual(kind), kind, &serial, target, PORT)?;
     let program = crate::tools::absolute(program)?;
     if busy(PORT) {
         return Err(format!("Something listens on port {PORT} already. If that is the server of your probe, give 127.0.0.1:{PORT} as the address."));
     }
     let folder = Path::new(&program).parent().ok_or("The folder of the server is not known.")?.to_path_buf();
     Ok(Ready { program, words, folder, server: format!("127.0.0.1:{PORT}") })
+}
+
+/// The same for a person who gave no name: the project's own files may say which chip it is for.
+pub fn ready_in(target: &str, root: &Path) -> Result<Ready, String> {
+    if !target.trim().is_empty() {
+        return ready(target);
+    }
+    let kind = the_one()?.0;
+    ready(&chip_of(root).and_then(|c| c.name(usual(kind) == "jlink")).ok_or(NAME_IT)?)
+}
+
+/// How a program is written into a chip over the one probe that is plugged in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loader {
+    /// OpenOCD does all of it: write, read back, reset. Program, words, and the folder it starts in.
+    Tool(String, Vec<String>, PathBuf),
+    /// Kernel does it through the server of the probe.
+    Server(Ready),
+}
+
+/// The loader for `elf`. An empty `target` is looked for in the project's files. Nothing was started yet.
+pub fn loader(target: &str, root: &Path, elf: &Path) -> Result<Loader, String> {
+    let (kind, serial) = the_one()?;
+    if usual(kind) == "jlink" {
+        return ready_in(target, root).map(Loader::Server);
+    }
+    let target = match target.trim() {
+        "" => chip_of(root).and_then(|c| c.name(false)).ok_or(NAME_IT)?,
+        t if plain(t) => t.to_string(),
+        _ => return Err(NAME_IT.into()),
+    };
+    let program = crate::tools::absolute("openocd")?;
+    let folder = Path::new(&program).parent().ok_or("The folder of the server is not known.")?.to_path_buf();
+    Ok(Loader::Tool(program, writing(kind, &serial, &target, elf)?, folder))
+}
+
+/// Loading a program needs none of the ports of OpenOCD. Without this it fails when another program has one of them, such as the
+/// server of a second board.
+const NO_PORTS: &str = "foreach p {gdb_port tcl_port telnet_port} {catch {$p disabled}}";
+
+/// The words with which OpenOCD writes a program, reads it back and starts it.
+fn writing(kind: Kind, serial: &str, target: &str, elf: &Path) -> Result<Vec<String>, String> {
+    // Between { and } OpenOCD takes a path as it stands, with its spaces and the \ of Windows.
+    let path = elf.to_str().filter(|p| !p.contains(['{', '}', '\n'])).ok_or("The path of the program has signs that OpenOCD would read.")?;
+    // On Windows a path that was resolved begins with \\?\, which OpenOCD does not know.
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let mut words = vec!["-f".to_string(), format!("interface/{}.cfg", interface(kind))];
+    if !serial.is_empty() {
+        words.extend(["-c".to_string(), format!("adapter serial {serial}")]);
+    }
+    words.extend(["-f".to_string(), format!("target/{target}.cfg"), "-c".to_string(), NO_PORTS.to_string(), "-c".to_string(), format!("program {{{path}}} verify reset exit")]);
+    Ok(words)
+}
+
+/// The chip of a project as its own files name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// The file of OpenOCD: stm32f4x.
+    openocd: String,
+    /// The whole name, where a file has it: STM32F407VG.
+    whole: Option<String>,
+}
+
+impl Named {
+    /// The name that the server knows. J-Link has to be told the whole one.
+    pub fn name(&self, jlink: bool) -> Option<String> {
+        if jlink { self.whole.clone() } else { Some(self.openocd.clone()) }
+    }
+}
+
+/// The families of STM32 and the target file that OpenOCD has for each.
+const STM32: [(&str, &str); 18] = [
+    ("f0", "stm32f0x"), ("f1", "stm32f1x"), ("f2", "stm32f2x"), ("f3", "stm32f3x"), ("f4", "stm32f4x"), ("f7", "stm32f7x"), ("g0", "stm32g0x"), ("g4", "stm32g4x"), ("h5", "stm32h5x"),
+    ("h7", "stm32h7x"), ("l0", "stm32l0"), ("l1", "stm32l1"), ("l4", "stm32l4x"), ("l5", "stm32l5x"), ("u5", "stm32u5x"), ("wb", "stm32wbx"), ("wl", "stm32wlx"), ("c0", "stm32c0x"),
+];
+
+/// Families whose names begin as one above and that need a file of their own. Which one is not said here, so the person is asked.
+const OTHERS: [&str; 5] = ["wba", "wb0", "wl3", "h7r", "h7s"];
+
+/// Which chip the files of a project are for: the `.ioc` of STM32CubeMX, the Makefile, the files of CMake, platformio.ini and
+/// the names of the linker scripts. None when they name none, or chips of two families.
+pub fn chip_of(root: &Path) -> Option<Named> {
+    let mut texts: Vec<String> = vec![];
+    for d in [root.to_path_buf(), root.join("cmake")] {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let (path, name) = (e.path(), e.file_name().to_string_lossy().to_lowercase());
+            if name.ends_with(".ld") {
+                texts.push(name);
+            } else if (name.ends_with(".ioc") || name.ends_with(".cmake") || ["makefile", "gnumakefile", "cmakelists.txt", "cmakepresets.json", "platformio.ini"].contains(&name.as_str())) && e.metadata().is_ok_and(|m| m.is_file() && m.len() < 1 << 20) {
+                texts.push(String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).to_lowercase());
+            }
+        }
+    }
+    chip_in(&texts.join("\n"))
+}
+
+/// The same for a text in small letters.
+fn chip_in(text: &str) -> Option<Named> {
+    let mut found: Vec<&str> = vec![];
+    for (sign, _) in ["stm32", "nucleo_", "disco_", "bluepill_", "blackpill_"].iter().flat_map(|s| text.match_indices(s).map(move |m| (m.0 + s.len(), m.1))) {
+        if text.get(sign..sign + 3).is_some_and(|three| OTHERS.contains(&three)) {
+            return None;
+        }
+        if let Some(f) = text.get(sign..sign + 2).and_then(|two| STM32.iter().find(|f| f.0 == two)) {
+            found.push(f.1);
+        }
+    }
+    for (word, file) in [("nrf52", "nrf52"), ("nrf51", "nrf51"), ("rp2040", "rp2040")] {
+        if text.contains(word) {
+            found.push(file);
+        }
+    }
+    found.sort_unstable();
+    found.dedup();
+    let [one] = found[..] else { return None };
+    // "mcu.username=stm32f407vgtx": the family, two digits, the letter of the pins and that of the flash.
+    let whole = text.lines().find_map(|l| l.trim().strip_prefix("mcu.username=")).and_then(|n| n.get(..11)).filter(|n| n.starts_with("stm32") && n.bytes().all(|b| b.is_ascii_alphanumeric())).map(str::to_uppercase);
+    let whole = whole.or_else(|| ["nrf52832_xxaa", "nrf52833_xxaa", "nrf52840_xxaa", "nrf51822_xxaa"].iter().find(|n| text.contains(**n)).map(|n| n.to_uppercase()));
+    Some(Named { openocd: one.into(), whole })
+}
+
+/// The one probe that is plugged in, and its serial number. Empty: it has none that a server can be told.
+fn the_one() -> Result<(Kind, String), String> {
+    let probes = plugged()?;
+    let (kind, usb) = match probes.as_slice() {
+        [one] => (one.0, &one.1),
+        [] => return Err("No debug probe was found on USB (J-Link, ST-LINK or CMSIS-DAP).".into()),
+        all => return Err(format!("{} probes are plugged in, and which one is meant is not known. Leave only one, or start the server of one with kernel-cli probes --pick.", all.len())),
+    };
+    Ok((kind, if plain(&usb.serial) { usb.serial.clone() } else { String::new() }))
 }
 
 fn run(args: &[String]) -> Result<(String, i32), String> {
@@ -295,6 +433,29 @@ mod tests {
     }
 
     #[test]
+    fn a_program_is_written_with_its_path_as_it_stands() {
+        let words = writing(Kind::StLink, "0669", "stm32f4x", Path::new("/my work/build/fw.elf")).unwrap();
+        assert_eq!(words, ["-f", "interface/stlink.cfg", "-c", "adapter serial 0669", "-f", "target/stm32f4x.cfg", "-c", NO_PORTS, "-c", "program {/my work/build/fw.elf} verify reset exit"]);
+        assert_eq!(writing(Kind::CmsisDap, "", "rp2040", Path::new("a.elf")).unwrap(), ["-f", "interface/cmsis-dap.cfg", "-f", "target/rp2040.cfg", "-c", NO_PORTS, "-c", "program {a.elf} verify reset exit"]);
+        assert_eq!(writing(Kind::StLink, "", "stm32f4x", Path::new(r"\\?\C:\my work\fw.elf")).unwrap().last().unwrap(), r"program {C:\my work\fw.elf} verify reset exit");
+        assert!(writing(Kind::StLink, "", "stm32f4x", Path::new("/a} shutdown {/fw.elf")).is_err());
+    }
+
+    #[test]
+    fn the_files_of_a_project_name_its_chip() {
+        let chip = |t: &str| chip_in(&t.to_lowercase()).map(|c| (c.openocd, c.whole));
+        assert_eq!(chip("Mcu.Family=STM32F4\nMcu.UserName=STM32F407VGTx\nMcu.Name=STM32F407V(E-G)Tx"), Some(("stm32f4x".into(), Some("STM32F407VG".into()))));
+        assert_eq!(chip("C_DEFS = -DUSE_HAL_DRIVER -DSTM32L053xx\nstm32l053r8tx_flash.ld"), Some(("stm32l0".into(), None)));
+        assert_eq!(chip("[env:a]\nboard = nucleo_g431rb"), Some(("stm32g4x".into(), None)));
+        assert_eq!(chip("target_compile_definitions(fw PRIVATE NRF52840_XXAA)"), Some(("nrf52".into(), Some("NRF52840_XXAA".into()))));
+        // A WBA and an H7S are not what the files for a WB and an H7 are for.
+        assert_eq!((chip("-DSTM32WBA52xx"), chip("board = nucleo_h7s3l8"), chip("-DSTM32WB55xx")), (None, None, Some(("stm32wbx".into(), None))));
+        // Two chips, and none.
+        assert_eq!(chip("-DSTM32F407xx\n-DSTM32L053xx"), None);
+        assert_eq!(chip("project(tool C)"), None);
+    }
+
+    #[test]
     fn devices_are_read_from_what_a_mac_and_windows_say() {
         let text = "+-o Root  <class IORegistryEntry>\n  +-o STM32 STLink@14100000  <class IOUSBHostDevice>\n  |   {\n  |     \"idProduct\" = 14155\n  |     \"USB Product Name\" = \"STM32 STLink\"\n  |     \"idVendor\" = 1155\n  |     \"USB Serial Number\" = \"0669FF35\"\n  |   }\n";
         let want = Usb { vendor: 0x0483, product: 0x374b, name: "STM32 STLink".into(), serial: "0669FF35".into() };
@@ -303,6 +464,9 @@ mod tests {
         let text = "USB\\VID_1366&PID_0101\\000683012345\tJ-Link driver\r\nUSB\\VID_1366&PID_0105&MI_00\\7&1&0\tJLink CDC\r\nUSB\\VID_0D28&PID_0204\\6&2a&0&1\tDAPLink\r\n";
         let all = windows(text);
         assert_eq!(all.iter().map(|u| (kind(u), u.serial.as_str())).collect::<Vec<_>>(), [(Some(Kind::JLink), "000683012345"), (Some(Kind::CmsisDap), "")]);
+        // A copy of a probe without a serial number is not named to its server.
+        assert_eq!(server("openocd", Kind::StLink, "", "stm32f1x", 3333).unwrap().1, ["-f", "interface/stlink.cfg", "-f", "target/stm32f1x.cfg", "-c", HONEST, "-c", "gdb_port 3333"]);
+        assert_eq!(server("pyocd", Kind::CmsisDap, "", "nrf52840", 3333).unwrap().1, ["gdbserver", "-t", "nrf52840", "-p", "3333"]);
         // A serial port of ST is no probe.
         assert_eq!(kind(&Usb { vendor: 0x0483, product: 0x5740, name: "STM32 Virtual ComPort".into(), serial: "1".into() }), None);
     }

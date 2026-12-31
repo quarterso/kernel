@@ -141,6 +141,8 @@ impl Kernel {
 
     /// Reads the project's last build in the background, when it is a board's project or one with CMake presets.
     pub fn read_size(&mut self, cx: &mut Context<Self>) {
+        self.find_own(cx);
+        let picked = self.pio_env();
         let Some(p) = &mut self.project else { return };
         let Some(setup) = &p.setup else { return };
         let tool = upload::tool(&setup.tasks);
@@ -158,7 +160,11 @@ impl Kernel {
         let work = cx.background_spawn(async move {
             let look = if tool.is_none() { cmake_build::look(&root) } else { None };
             let last_built = match tool {
-                Some(tool) => kernel::monitor::elf_of(tool, &root),
+                // The program of the picked PlatformIO environment, and of no other.
+                Some(tool) => match &picked {
+                    Some(env) => Some(root.join(".pio/build").join(env).join("firmware.elf")).filter(|f| f.is_file()),
+                    None => kernel::monitor::elf_of(tool, &root),
+                },
                 None => look.as_ref().and_then(|l| l.elf.clone()),
             };
             // Before the read, so that a change while they are read is seen.

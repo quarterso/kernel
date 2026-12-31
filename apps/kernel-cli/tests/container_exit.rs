@@ -28,8 +28,12 @@ run) while test "$1" != "$image"; do
 esac
 "#;
 
+/// One test at a time: a script that one test is still writing is "busy" when another test starts a program.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn row_27_a_project_is_built_inside_a_pinned_container() {
+    let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if common::no_arm_gcc() {
         return;
     }
@@ -82,6 +86,7 @@ fn row_27_a_project_is_built_inside_a_pinned_container() {
 
 #[test]
 fn a_real_docker_builds_in_an_image_that_is_made_here() {
+    let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if !Command::new("docker").arg("version").output().is_ok_and(|o| o.status.success()) {
         println!("skipped: no Docker runs here");
         return;
@@ -101,6 +106,7 @@ fn a_real_docker_builds_in_an_image_that_is_made_here() {
 /// The build makes no program, only a link to one of this computer. It passed, with the SHA-256 of /bin/sh as that of the build.
 #[test]
 fn a_link_out_of_the_project_is_no_artifact() {
+    let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let p = Project::new("container-link", &[]);
     let bin = p.base.join("bin");
     std::fs::create_dir_all(&bin).unwrap();

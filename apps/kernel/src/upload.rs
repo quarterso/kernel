@@ -25,6 +25,10 @@ pub enum Tool {
     Arduino,
     CargoEmbed,
     Pico,
+    /// The target of the project's own Makefile that loads the board.
+    Make,
+    /// Kernel itself, over the debug probe, for a project that has none of the above ([`own`]).
+    Probe,
 }
 
 impl Tool {
@@ -36,6 +40,8 @@ impl Tool {
             Tool::Arduino => "Arduino CLI",
             Tool::CargoEmbed => "cargo embed",
             Tool::Pico => "Pico SDK",
+            Tool::Make => "make",
+            Tool::Probe => "the debug probe",
         }
     }
 
@@ -88,9 +94,153 @@ fn flash_task(tasks: &[Task]) -> Option<(Tool, &Task, String)> {
         Some((Tool::Arduino, t, "arduino-cli compile --upload".to_string()))
     } else if let Some(t) = find("embedded rust", "flash and run") {
         Some((Tool::CargoEmbed, t, t.command.clone()))
+    } else if let Some(t) = find("pico", "load onto the board") {
+        Some((Tool::Pico, t, t.command.clone()))
     } else {
-        find("pico", "load onto the board").map(|t| (Tool::Pico, t, t.command.clone()))
+        let make = tasks.iter().filter(|t| t.source == TaskSource::Makefile);
+        // A program for this computer has "make install" and none of these.
+        ["make: flash", "make: upload", "make: program", "make: burn"].iter().find_map(|n| make.clone().find(|t| t.name == *n)).map(|t| (Tool::Make, t, t.command.clone()))
     }
+}
+
+/// The programs for an Arm chip that the build of this project left, the newest first.
+pub fn firmware(root: &Path) -> Vec<PathBuf> {
+    let way = quarter_cdev::program::way(root);
+    quarter_cdev::program::chips(root, &way).into_iter().filter(|p| is_arm(p)).collect()
+}
+
+/// Whether an ELF is for a 32-bit Arm: the only ones that Kernel loads over a debug probe.
+fn is_arm(p: &Path) -> bool {
+    let mut head = [0u8; 20];
+    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head.starts_with(b"\x7fELF") && head[4] == 1 && head[18..20] == [40, 0]
+}
+
+/// A project that has no flash tool of its own and is for an Arm chip: Kernel builds it, and loads its program over the debug
+/// probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// The program of the last build. None before the first one.
+    pub elf: Option<PathBuf>,
+    /// The chip as OpenOCD calls it, when the project's files say it.
+    pub chip: Option<String>,
+}
+
+/// Whether this is such a project. It reads files, so it is not for the time of the window.
+pub fn own(tasks: &[Task], root: &Path) -> Option<Own> {
+    if tool(tasks).is_some() {
+        return None;
+    }
+    let elf = firmware(root).into_iter().next();
+    // Before the first build only the compiler that is named says it.
+    let named = || {
+        let files = ["Makefile", "makefile", "GNUmakefile", "CMakeLists.txt", "CMakePresets.json"].iter().map(|f| root.join(f));
+        let more = std::fs::read_dir(root.join("cmake")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "cmake"));
+        files.chain(more).any(|f| std::fs::read(f).is_ok_and(|b| String::from_utf8_lossy(&b).contains("arm-none-eabi")))
+    };
+    (elf.is_some() || named()).then(|| Own { elf, chip: crate::probes::chip_of(root).and_then(|c| c.name(false)) })
+}
+
+/// Builds the project with `build`, and writes its program into the chip over the one probe that is plugged in. `chosen` is the
+/// program when the person picked one. `target` is the chip as the server calls it, or empty for what the project's files say.
+#[allow(clippy::too_many_arguments)]
+pub fn run_own(root: &Path, build: Option<&Plan>, chosen: Option<&Path>, target: &str, shell: &Shell, limit: Duration, stop: &AtomicBool, mut line: impl FnMut(&str)) -> Done {
+    let began = Instant::now();
+    let done = |outcome: Outcome, output: String| Done { outcome, output, port: None, took: began.elapsed() };
+    if let Err(e) = crate::trust::check(root) {
+        return done(Outcome::Failed(e), String::new());
+    }
+    let mut output = String::new();
+    if let Some(b) = build {
+        let d = run(b, None, &[], shell, &[], limit, stop, &mut line);
+        // A build that ends well shows no sign of an upload, and needs none.
+        if !d.outcome.watch() {
+            return d;
+        }
+        output = d.output;
+    }
+    let found = firmware(root);
+    let Some(elf) = chosen.filter(|c| c.is_file() && is_arm(c)).map(Path::to_path_buf).or_else(|| found.first().cloned()) else {
+        return done(Outcome::Failed("the build left no program for an Arm chip (.elf) that Kernel finds".into()), output);
+    };
+    line(&format!("Writing {} over the debug probe", elf.display()));
+    let left = limit.saturating_sub(began.elapsed());
+    match crate::probes::loader(target, root, &elf) {
+        Err(e) if e.starts_with("No debug probe") => done(Outcome::NoBoard(e), output),
+        Err(e) if e.ends_with("is not on this computer.") => done(Outcome::Missing(e.trim_end_matches(" is not on this computer.").into()), output),
+        Err(e) => done(Outcome::Failed(e), output),
+        Ok(crate::probes::Loader::Tool(program, words, folder)) => {
+            let mut cmd = Command::new(&program);
+            cmd.args(&words).current_dir(folder);
+            let d = watched(cmd, &program, None, &[], left, stop, line);
+            Done { output: output + &d.output, took: began.elapsed(), ..d }
+        }
+        Ok(crate::probes::Loader::Server(r)) => done(over_server(&r, &elf, stop, &mut line), output),
+    }
+}
+
+/// Writes a program through the server of a probe, which is started for it and ends with it.
+fn over_server(r: &crate::probes::Ready, elf: &Path, stop: &AtomicBool, line: &mut impl FnMut(&str)) -> Outcome {
+    let mut cmd = Command::new(&r.program);
+    cmd.args(&r.words).current_dir(&r.folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let _group = match quarter_cdev::proc::Group::spawn(cmd, None) {
+        Ok(g) => g,
+        Err(e) => return Outcome::Missing(format!("{}: {e}", r.program)),
+    };
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut s = loop {
+        if stop.load(Ordering::Relaxed) {
+            return Outcome::Stopped;
+        }
+        match crate::rsp::Server::connect(&r.server) {
+            Ok(s) => break s,
+            Err(e) if Instant::now() > until => return Outcome::NoBoard(format!("the server of the probe did not reach the chip: {e}")),
+            Err(_) => std::thread::sleep(Duration::from_millis(200)),
+        }
+    };
+    line("The server of the probe is there. Writing, and reading it back");
+    let wrote = crate::reset_halt::reset_any(&mut s).and_then(|()| crate::flash_image::download(&mut s, &elf.to_string_lossy()));
+    let n = match wrote {
+        Ok(n) => n,
+        Err(e) => return Outcome::Failed(e),
+    };
+    // The new program begins at its first instruction. The server lets the core run when the debugger goes.
+    let runs = crate::reset_halt::reset_any(&mut s).and_then(|()| s.monitor("go").or_else(|_| s.go())).and_then(|()| s.send("D"));
+    let sign = format!("{n} bytes were written and read back the same");
+    line(&sign);
+    if let Err(e) = runs {
+        line(&format!("The chip was not started again: {e}. Press its reset button"));
+    }
+    Outcome::Uploaded { sign }
+}
+
+/// The environments of a PlatformIO project with more than one, from its tasks. A name with signs a shell would read is
+/// not offered.
+pub fn envs(tasks: &[Task]) -> Vec<String> {
+    tasks
+        .iter()
+        .filter(|t| matches!(t.source, TaskSource::Framework("pio")))
+        .filter_map(|t| t.name.strip_prefix("pio: upload "))
+        .filter(|e| !e.is_empty() && !e.starts_with('-') && e.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The command of a PlatformIO task for one environment. None for a task that is not one of these.
+pub fn in_env(task: &str, env: &str) -> Option<String> {
+    Some(match task {
+        "pio: build" => format!("pio run --environment {env}"),
+        "pio: upload" => format!("pio run --environment {env} --target upload"),
+        "pio: clean" => format!("pio run --environment {env} --target clean"),
+        "pio: test" => format!("pio test --environment {env}"),
+        "pio: serial monitor" => format!("pio device monitor --environment {env}"),
+        _ => return None,
+    })
+}
+
+/// The `monitor_speed` of one environment of platformio.ini, its own or an inherited one.
+pub fn env_speed(root: &Path, env: &str) -> Option<u32> {
+    let all = crate::board_pick::ini(&std::fs::read_to_string(root.join("platformio.ini")).ok()?);
+    crate::board_pick::inherited(&all, &format!("env:{env}"), "monitor_speed", 0)?.trim().parse().ok().filter(|n| (300..=12_000_000).contains(n))
 }
 
 /// The speed of the serial line, from the project's own files.
@@ -111,7 +261,7 @@ pub fn speed(tool: Tool, root: &Path) -> (u32, Option<String>) {
             let at = text.find("Serial.begin(")? + "Serial.begin(".len();
             number(text[at..].split([')', ',']).next()?).map(|n| (n, "the sketch's Serial.begin"))
         }),
-        Tool::West | Tool::CargoEmbed | Tool::Pico => None,
+        Tool::West | Tool::CargoEmbed | Tool::Pico | Tool::Make | Tool::Probe => None,
     };
     found.map_or((115_200, None), |(n, f)| (n, Some(f.to_string())))
 }
@@ -226,6 +376,8 @@ const NO_BOARD: &[&str] = &[
     "programmer is not responding",
     "not in sync",
     "unable to find a matching device",
+    "unable to connect to the target", // OpenOCD
+    "couldn't find jtag/swd device",   // st-flash
     "libusb_error_not_found",
     "could not open port",
     "can't open device",
@@ -352,7 +504,7 @@ pub struct Done {
 
 /// Runs the upload and waits for it. Each line it prints goes to `line` as it comes. `stop` ends it early; so does
 /// `limit`. `extra` is added to the environment (the tests put their stand-in tools first on the path with it).
-pub fn run(plan: &Plan, port: Option<&str>, boards: &[String], shell: &Shell, extra: &[(String, String)], limit: Duration, stop: &AtomicBool, mut line: impl FnMut(&str)) -> Done {
+pub fn run(plan: &Plan, port: Option<&str>, boards: &[String], shell: &Shell, extra: &[(String, String)], limit: Duration, stop: &AtomicBool, line: impl FnMut(&str)) -> Done {
     let began = Instant::now();
     let done = |outcome, output: String, port: Option<String>| Done { outcome, output, port, took: began.elapsed() };
     // The project's own build and upload line (A37): it waits for the folder to be trusted.
@@ -364,13 +516,21 @@ pub fn run(plan: &Plan, port: Option<&str>, boards: &[String], shell: &Shell, ex
         Err(e) => return done(Outcome::Failed(e), String::new(), None),
     };
     let mut cmd = start(shell, &line_text);
-    cmd.current_dir(crate::place::plain(&plan.cwd)).envs(plan.env.iter().cloned()).envs(extra.iter().cloned()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.current_dir(crate::place::plain(&plan.cwd)).envs(plan.env.iter().cloned()).envs(extra.iter().cloned());
+    watched(cmd, &shell.program, port, boards, limit, stop, line)
+}
+
+/// Starts a program and waits for it, as [`run`] says it. `name` is what is missing when it does not start.
+fn watched(mut cmd: Command, name: &str, port: Option<&str>, boards: &[String], limit: Duration, stop: &AtomicBool, mut line: impl FnMut(&str)) -> Done {
+    let began = Instant::now();
+    let done = |outcome, output: String, port: Option<String>| Done { outcome, output, port, took: began.elapsed() };
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Its own group, so that stopping it stops what it started too: the compiler, esptool, avrdude.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => return done(Outcome::Missing(format!("{}: {e}", shell.program)), String::new(), None),
+        Err(e) => return done(Outcome::Missing(format!("{name}: {e}")), String::new(), None),
     };
     let (tx, rx) = mpsc::channel::<String>();
     let pipes: Vec<Box<dyn Read + Send>> = vec![Box::new(child.stdout.take().expect("piped")), Box::new(child.stderr.take().expect("piped"))];
@@ -446,6 +606,23 @@ pub(crate) fn end(child: &mut std::process::Child) {
 }
 
 #[cfg(test)]
+mod env_tests {
+    use super::*;
+
+    #[test]
+    fn one_environment_gets_its_own_commands_and_speed() {
+        assert_eq!(in_env("pio: upload", "esp32").as_deref(), Some("pio run --environment esp32 --target upload"));
+        assert_eq!(in_env("pio: build", "uno").as_deref(), Some("pio run --environment uno"));
+        assert_eq!(in_env("make: build", "uno"), None);
+        let d = std::env::temp_dir().join(format!("kernel-env-speed-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("platformio.ini"), "[env]\nmonitor_speed = 9600\n[env:uno]\nboard = uno\n[env:esp32]\nmonitor_speed = 921600\n").unwrap();
+        assert_eq!((env_speed(&d, "uno"), env_speed(&d, "esp32"), env_speed(&d, "none")), (Some(9600), Some(921_600), None));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -479,6 +656,34 @@ mod tests {
         for o in [judge(Some(1), build, true), Outcome::Stopped, Outcome::TooLong(Duration::from_secs(600))] {
             assert!(!o.good() && !o.watch(), "{o:?}");
         }
+    }
+
+    #[test]
+    fn a_makefile_that_loads_the_board_is_used_for_it() {
+        let task = |n: &str| Task { name: format!("make: {n}"), command: format!("make {n}"), cwd: PathBuf::from("/p"), env: vec![], source: TaskSource::Makefile, group: quarter_compat::TaskGroup::Other, depends_on: vec![], warning: None };
+        let all = [task("all"), task("upload"), task("flash")];
+        assert_eq!(tool(&all), Some(Tool::Make));
+        assert_eq!(flash_task(&all).unwrap().2, "make flash");
+        assert_eq!(tool(&all[..1]), None);
+    }
+
+    /// A project of CMake or make for a chip has no tool that loads it: Kernel does. One for this computer is left alone.
+    #[test]
+    fn a_project_for_a_chip_without_a_flash_tool_is_loaded_by_kernel() {
+        let d = std::env::temp_dir().join(format!("kernel-own-upload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("build")).unwrap();
+        std::fs::write(d.join("Makefile"), "CC = gcc\nall:\n").unwrap();
+        assert_eq!(own(&[], &d), None);
+        std::fs::write(d.join("Makefile"), "PREFIX = arm-none-eabi-\nall:\n").unwrap();
+        assert_eq!(own(&[], &d), Some(Own { elf: None, chip: None }));
+        std::fs::write(d.join("STM32F407VGTx_FLASH.ld"), "").unwrap();
+        let elf = |machine: u8| { let mut b = b"\x7fELF\x01\x01\x01".to_vec(); b.resize(52, 0); (b[16], b[18]) = (2, machine); b };
+        // An Xtensa program is not one that Kernel loads over a probe.
+        std::fs::write(d.join("build/esp.elf"), elf(94)).unwrap();
+        std::fs::write(d.join("build/fw.elf"), elf(40)).unwrap();
+        assert_eq!(own(&[], &d), Some(Own { elf: Some(d.join("build/fw.elf")), chip: Some("stm32f4x".into()) }));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

@@ -360,8 +360,8 @@ fn a_breakpoint_that_the_chip_refuses_stays_hollow(cx: &mut TestAppContext) {
     let why = debugged(&k, cx, |d| d.points.values().flatten().find(|q| q.line == 20).unwrap().why.clone());
     assert!(why.contains("did not take it"), "{why}");
     assert!(drawn(cx, &format!("point why a.c:20: {why}")));
-    // A condition is not checked on a chip. The breakpoint is not set without it, and there is room for the other one.
-    k.update(cx, |k, cx| k.change_point(&dir.join("a.c"), 14, |q| q.when = "by == 3".into(), cx));
+    // A condition that Kernel does not understand. The breakpoint is not set without it, and there is room for the other one.
+    k.update(cx, |k, cx| k.change_point(&dir.join("a.c"), 14, |q| q.when = "by = 3".into(), cx));
     until(&k, cx, "room for line 20", |d| d.points.values().flatten().any(|q| q.line == 20 && !q.nowhere));
     assert!(dot(&k, cx, 14) == Some(Dot::Hollow) && dot(&k, cx, 20) == Some(Dot::On));
     press(&k, cx, "debug.start");
@@ -369,6 +369,28 @@ fn a_breakpoint_that_the_chip_refuses_stays_hollow(cx: &mut TestAppContext) {
     press(&k, cx, "debug.stop");
     until(&k, cx, "the end", |d| d.live.is_none());
     left(chip);
+    clean(&dir);
+}
+
+/// A condition holds the breakpoint back until it is true, and a value whose change stops the chip does so.
+#[gpui::test]
+fn a_condition_and_a_guarded_value_stop_the_chip_in_the_window(cx: &mut TestAppContext) {
+    let Some((dir, c)) = board("chip-when") else { return };
+    let (k, cx, chip) = begin(cx, &dir, &c, &[14], &["count"]);
+    first_stop(&k, cx);
+    k.update(cx, |k, cx| k.change_point(&dir.join("a.c"), 14, |q| q.when = "count == 4".into(), cx));
+    until(&k, cx, "the breakpoint with its condition", |d| d.points.values().flatten().any(|q| q.line == 14 && !q.nowhere));
+    press(&k, cx, "debug.start");
+    until(&k, cx, "line 14", |d| at(d, "tick", 14));
+    assert_eq!(debugged(&k, cx, |d| watched(d, "count")), Some(Ok("4".into())), "it went on where count was 2");
+    click(cx, "guard count: off");
+    assert!(drawn(cx, "guard count: on"));
+    press(&k, cx, "debug.start");
+    until(&k, cx, "the change of count", |d| d.live.as_ref().and_then(|l| l.stop.as_ref()).is_some_and(|s| s.0 == "count was 4 and is 6 now"));
+    press(&k, cx, "debug.stop");
+    until(&k, cx, "the end", |d| d.live.is_none());
+    let left = left(chip);
+    assert!(left.left && left.watches.is_empty() && left.points.is_empty());
     clean(&dir);
 }
 

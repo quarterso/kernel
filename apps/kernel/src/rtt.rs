@@ -116,6 +116,42 @@ impl Reader {
     }
 }
 
+/// Follows up channel 0 for the window, until `stop` is set: each new piece of text goes to `tell`, with what Kernel has to
+/// say in brackets. The program runs between the looks and is let run at the end.
+pub fn follow(server: &str, elf: &Path, stop: &std::sync::atomic::AtomicBool, tell: &dyn Fn(String)) -> Result<(), String> {
+    let path = elf.to_str().ok_or("the path of the program has signs that are no text")?;
+    let block = crate::rtos_threads::variable(path, "_SEGGER_RTT")?.ok_or_else(|| format!("{} has no variable _SEGGER_RTT: the firmware does not write through RTT, or its symbols are stripped", field::name_of(path)))?.0;
+    let mut r = Reader { s: Server::connect(server)?, block, channel: 0, text: vec![], seen: false, lost: BTreeSet::new() };
+    let began = Instant::now();
+    let (mut told, mut waited) = (BTreeSet::new(), false);
+    let out = loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            break Ok(());
+        }
+        let got = r.listen(Instant::now() + Duration::from_millis(200));
+        let text = std::mem::take(&mut r.text);
+        if !text.is_empty() {
+            tell(crate::semihost::shown(&text));
+        }
+        for l in &r.lost {
+            if told.insert(l.clone()) {
+                tell(format!("\n(Kernel: {l})\n"));
+            }
+        }
+        if !waited && !r.seen && began.elapsed() > Duration::from_secs(3) {
+            waited = true;
+            tell("(Kernel: no RTT block in the memory yet. Is this the program on the chip, and has it called SEGGER_RTT_Init?)\n".into());
+        }
+        match got {
+            Ok(None) => {}
+            Ok(Some(why)) | Err(why) => break Err(why),
+        }
+    };
+    // The looks leave the core halted.
+    let _ = r.s.go();
+    out
+}
+
 fn run(args: &[String]) -> Result<(String, i32), String> {
     let o = field::opts(args, &["server", "elf", "at", "channel", "seconds", "out"], &["reset", "json"], USAGE)?;
     o.files(0, USAGE)?;
@@ -172,4 +208,16 @@ fn run(args: &[String]) -> Result<(String, i32), String> {
     ];
     let out = Out { title: "RTT output".into(), head, facts, lines, notes, differs: false };
     Ok(field::finish(&out, o.flag("json")))
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+
+    #[test]
+    fn a_program_without_rtt_says_so_before_the_server_is_asked() {
+        let elf = Path::new(env!("CARGO_MANIFEST_DIR")).join("crash-sample/thermometer.elf");
+        let why = follow("127.0.0.1:1", &elf, &std::sync::atomic::AtomicBool::new(false), &|_| {}).unwrap_err();
+        assert!(why.contains("_SEGGER_RTT"), "{why}");
+    }
 }

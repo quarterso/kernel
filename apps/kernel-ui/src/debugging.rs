@@ -24,6 +24,8 @@ use crate::state::{Kernel, Project};
 use crate::workspace::Below;
 
 mod chip;
+mod periph;
+mod rtt;
 pub(crate) use chip::keep_words;
 
 /// What a person set at a line. The line is counted from 1.
@@ -99,6 +101,10 @@ enum Side {
     Registers,
     Raw,
     Machine,
+    /// The registers of the chip's peripherals by name.
+    Peripherals,
+    /// The tasks of the RTOS on the chip.
+    Tasks,
 }
 
 /// How many instructions the tab Machine code shows before the one where the program stands, and from it on.
@@ -556,8 +562,22 @@ enum Edit {
 
 #[derive(Default)]
 pub struct Debugging {
+    /// Set to end the reading of the RTT log. None while none is read.
+    rtt: Option<Arc<AtomicBool>>,
+    /// Keeps the newest line of the RTT log in sight.
+    output_scroll: ScrollHandle,
+    /// The maker's file that names the registers of the chip's peripherals, the names in it, the one that is picked and
+    /// what was read of it at this stop.
+    svd: Option<PathBuf>,
+    peripherals: Vec<String>,
+    peripheral: Option<String>,
+    peripheral_read: Option<Result<String, String>>,
     points: BTreeMap<PathBuf, Vec<Point>>,
     watches: Vec<String>,
+    /// Those of the values whose change stops the chip.
+    guards: Vec<String>,
+    /// The tasks of the RTOS as they were read at this stop, or why they were not.
+    tasks: Option<Result<String, String>>,
     live: Option<Live>,
     /// What goes on before the program runs.
     starting: Option<&'static str>,
@@ -578,6 +598,8 @@ pub struct Debugging {
     target: Option<Entity<Input>>,
     /// The server that Kernel started. It stays for the next session on the same chip, and ends with the project.
     probe: Option<chip::Probe>,
+    /// Where a server of Kernel listened that was ended for an upload. F5 with this address starts it again.
+    again: Option<String>,
     args: Option<Entity<Input>>,
     typed: Option<Entity<Input>>,
     ask: Option<Entity<Input>>,
@@ -706,6 +728,8 @@ impl Debugging {
             Side::Machine => machine_text(&machine_rows(self.machine.as_ref()?)),
             Side::Output => self.output.iter().map(|(_, l)| l.as_str()).collect(),
             Side::Memory => self.live.as_ref()?.picture.as_ref()?.notes.iter().map(|n| format!("{}\n", n.replace('`', ""))).collect(),
+            Side::Peripherals => self.peripheral_read.clone()?.ok()?,
+            Side::Tasks => self.tasks.clone()?.ok()?,
         };
         (!text.trim().is_empty()).then_some(text)
     }
@@ -723,6 +747,9 @@ impl Debugging {
 impl Drop for Debugging {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        if let Some(s) = &self.rtt {
+            s.store(true, Ordering::Relaxed);
+        }
         // Ending a program may take a moment, and the window has none to spare.
         let (live, probe) = (self.live.take(), self.probe.take());
         if live.is_some() || probe.is_some() {
@@ -793,7 +820,11 @@ impl Kernel {
         let input = |hint: &str, was: String, cx: &mut Context<Self>| cx.new(|cx| { let mut i = Input::new(hint, theme.clone(), cx); if !was.is_empty() { i.set(&was, cx) } i });
         let d = &mut p.debug;
         d.watches = v["watches"].as_array().into_iter().flatten().map(text).collect();
+        d.guards = v["guards"].as_array().into_iter().flatten().map(text).filter(|g| d.watches.contains(g)).collect();
         d.program = v["program"].as_str().map(PathBuf::from);
+        d.svd = v["svd"].as_str().map(PathBuf::from);
+        d.peripheral = v["peripheral"].as_str().map(str::to_string);
+        d.peripherals = d.svd.as_deref().and_then(|f| kernel::svd::names(f).ok()).unwrap_or_default();
         if v["chip"] == true {
             d.chips = d.program.iter().cloned().collect();
         }
@@ -858,7 +889,7 @@ impl Kernel {
         let d = &p.debug;
         let points: Vec<_> = d.points.iter().flat_map(|(f, v)| v.iter().map(move |q| serde_json::json!({ "file": p.relative(f).unwrap_or_else(|| f.to_string_lossy().into_owned()), "line": q.line, "off": q.off, "when": q.when, "write": q.write }))).collect();
         let text = |i: &Option<Entity<Input>>| i.as_ref().map(|i| i.read(cx).text().to_string()).unwrap_or_default();
-        let now = serde_json::json!({ "points": points, "watches": d.watches, "args": text(&d.args), "typed": text(&d.typed), "program": d.program, "chip": d.for_a_chip(), "server": text(&d.server), "target": text(&d.target), "memory": d.raw_at, "length": d.raw_len });
+        let now = serde_json::json!({ "points": points, "watches": d.watches, "guards": d.guards, "args": text(&d.args), "typed": text(&d.typed), "program": d.program, "chip": d.for_a_chip(), "server": text(&d.server), "target": text(&d.target), "memory": d.raw_at, "length": d.raw_len, "svd": d.svd, "peripheral": d.peripheral });
         crate::state::change_list(&f, |all| {
             all.insert(p.root.to_string_lossy().into_owned(), now);
         });
@@ -985,8 +1016,10 @@ impl Kernel {
         let on_chip = d.live.as_ref().is_some_and(|l| l.chip().is_some());
         let step = step_for(id, by_instruction(d.side, self.below, can));
         match id {
+            "debug.start" if d.live.is_none() && d.again.is_some() && d.again == d.server.as_ref().map(|i| i.read(cx).text().trim().to_string()) => self.start_probe(window, cx),
             "debug.start" if d.live.is_none() => self.start_debug(window, cx),
             "debug.stop" => self.end_debug(cx),
+            "debug.rtt" => self.turn_rtt(cx),
             _ if d.live.is_none() => {
                 self.note("No program is being debugged.", Some("F5 starts it.".into()), false, None);
                 cx.notify();
@@ -1099,8 +1132,13 @@ impl Kernel {
         self.save_for_run(cx);
         self.keep_debug(cx);
         self.below = Some(Below::Debug);
+        // PlatformIO builds by itself, and into a folder for each environment. Without its program the last build is taken.
+        let env = self.pio_env();
+        let pio = (kernel::upload::tool(self.tasks()) == Some(kernel::upload::Tool::PlatformIo) && kernel::tools::which("pio").is_some())
+            .then(|| env.as_ref().and_then(|e| kernel::upload::in_env("pio: build", e)).unwrap_or_else(|| "pio run".into()));
         let Some(p) = &mut self.project else { return };
         let root = p.root.clone();
+        let of_env = env.map(|e| root.join(".pio/build").join(e).join("firmware.elf"));
         let d = &mut p.debug;
         (d.starting, d.asked, d.said, d.stop, d.machine) = (Some("Building"), None, None, Arc::default(), None);
         (d.registers, d.raw, d.raw_seen, d.raw_before) = (None, None, None, None);
@@ -1119,7 +1157,7 @@ impl Kernel {
                 return Err(Trouble::Help(h));
             }
             let way = program::way(&root);
-            if let Some(line) = &way.build {
+            if let Some(line) = pio.as_ref().or(way.build.as_ref()) {
                 let r = build::run(&BuildRequest { command: line.clone(), cwd: root.clone(), env: vec![] }, &stop, |_| {});
                 if !r.ok {
                     return Err(Trouble::Build(line.clone(), Box::new(r)));
@@ -1130,7 +1168,7 @@ impl Kernel {
             let mut chips = program::chips(&root, &way);
             chips.retain(|c| !programs.contains(c));
             programs.extend(chips.iter().cloned());
-            let Some(path) = wanted.filter(|w| programs.contains(w)).or(programs.first().cloned()) else {
+            let Some(path) = of_env.filter(|e| programs.contains(e)).or(wanted.filter(|w| programs.contains(w))).or(programs.first().cloned()) else {
                 return Err(Trouble::Words(match way.build { Some(l) => format!("\"{l}\" left no program that can be started."), None => "There is no Makefile, Cargo.toml or CMake build here, and no program in this folder.".into() }));
             };
             // It is for another processor: it is read here, and never started.
@@ -1526,20 +1564,27 @@ impl Kernel {
                 .on_click(cx.listener(move |k, _, _, cx| {
                     if let Some(p) = &mut k.project { p.debug.side = side }
                     k.look_again(cx);
+                    if side == Side::Peripherals {
+                        k.find_svd(cx);
+                        k.read_peripheral(cx);
+                    }
                 }))
         };
-        let tabs = div().flex().flex_none().flex_wrap().gap_1().px_2().pb_1().child(tab(Side::Output, "What it writes")).child(tab(Side::Memory, "Picture of memory")).child(tab(Side::Registers, "Registers")).child(tab(Side::Raw, "Raw memory")).child(tab(Side::Machine, "Machine code"));
+        let tabs = div().flex().flex_none().flex_wrap().gap_1().px_2().pb_1().child(tab(Side::Output, "What it writes")).child(tab(Side::Memory, "Picture of memory")).child(tab(Side::Registers, "Registers")).child(tab(Side::Raw, "Raw memory")).child(tab(Side::Machine, "Machine code")).child(tab(Side::Peripherals, "Peripherals")).child(tab(Side::Tasks, "Tasks"));
         let right = div().flex().flex_col().flex_1().min_w_0().min_h_0().child(tabs).child(match d.side {
-            Side::Output => div().id("debug-output").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().px_3().pb_2().font_family(t.font_mono).text_size(px(12.)).line_height(px(17.))
-                .when(d.output.is_empty(), |x| x.font_family(t.font_ui).text_color(c(t.ink_3)).child(if on_chip.is_some() { "What the server of the probe says stands here. What the program on the chip writes itself is not read here." } else { "What the program writes stands here." }))
+            Side::Output => div().id("debug-output").track_scroll(&d.output_scroll).flex().flex_col().flex_1().min_h_0().overflow_y_scroll().px_3().pb_2().font_family(t.font_mono).text_size(px(12.)).line_height(px(17.))
+                .children(self.rtt_button(d, cx))
+                .when(d.output.is_empty(), |x| x.font_family(t.font_ui).text_color(c(t.ink_3)).child(if on_chip.is_some() { "What the server of the probe says stands here, and what breakpoints write. What the program on the chip writes itself is in the serial monitor, or in the RTT log." } else { "What the program writes stands here." }))
                 .children(d.output.iter().rev().take(1200).collect::<Vec<_>>().into_iter().rev().map(|(own, l)| div().flex_none().min_h(px(17.)).text_color(c(if *own { t.ink_3 } else { t.ink })).child(l.trim_end_matches(['\n', '\r']).to_string()))).into_any_element(),
             Side::Memory | Side::Raw | Side::Machine if on_chip.is_some() => div().px_3().text_color(c(t.ink_3)).line_height(relative(1.5)).debug_selector(|| "chip: no such tab".into()).child("This is not there for a chip yet. The registers are, and the values in the middle.").into_any_element(),
+            Side::Peripherals => self.peripherals_view(d, on_chip.is_some(), cx),
+            Side::Tasks => self.tasks_view(d, cx),
             Side::Memory => self.memory_picture(live.filter(|l| l.stop.is_some()).and_then(|l| l.picture.as_ref()), cx),
             Side::Registers => self.registers_view(d, stands),
             Side::Raw => self.raw_view(d, stands, cx),
             Side::Machine => self.machine_code(d, stands),
         });
-        div().flex().flex_col().flex_1().min_h_0().child(head).children(self.chip_bar(p)).child(div().flex().flex_1().min_h_0().child(left).child(middle).child(right)).into_any_element()
+        div().flex().flex_col().flex_1().min_h_0().child(head).children(self.chip_bar(p, cx)).child(div().flex().flex_1().min_h_0().child(left).child(middle).child(right)).into_any_element()
     }
 
     fn calls(&self, p: &Project, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -1630,10 +1675,18 @@ impl Kernel {
             let gone = text.clone();
             let (value, ink) = match v { Ok(v) if v.value.is_empty() => (v.type_name.clone(), t.ink_3), Ok(v) => (v.value.clone(), if v.changed { t.changed_ink } else { t.ink }), Err(why) if l.chip().is_some() => (why.clone(), t.ink_3), Err(_) => ("not known here".into(), t.ink_3) };
             let seen = format!("watch {text}: {value}");
+            // On a chip its comparators can stop the program when a value changes.
+            let guard = l.chip().map(|_| {
+                let (on, name) = (d.guards.contains(text), text.clone());
+                let tip = if on { "The chip stops when this changes. Press to end that" } else { "Stop the chip when this changes" };
+                quarter_kit::reach(t, div().id(("guard", i))).debug_selector({ let s = format!("guard {text}: {}", if on { "on" } else { "off" }); move || s }).role(Role::CheckBox).aria_label(tip).aria_selected(on).tooltip({ let theme = t.clone(); move |_, cx| cx.new(|_| quarter_kit::Tip { text: tip.into(), theme: theme.clone() }).into() }).flex_none().p_0p5().rounded_sm().cursor_pointer().hover(|h| h.bg(c(t.surface_hover))).child(icon("pause", 12., c(if on { t.action } else { t.ink_3 }))).on_click(cx.listener(move |k, _, _, cx| k.turn_guard(&name, cx)))
+            });
             out.push(div().id(("watch", i)).debug_selector(move || seen).role(Role::ListItem).flex().flex_none().items_center().gap_2().h(px(22.)).px_1().rounded_md().hover(|h| h.bg(c(t.surface_hover))).font_family(t.font_mono).text_size(px(12.))
                 .child(icon("eye", 12., c(t.ink_3))).child(div().flex_none().text_color(c(t.action_soft_ink)).child(text.clone())).child(div().flex_1().min_w_0().truncate().text_color(c(ink)).child(value))
+                .children(guard)
                 .child(quarter_kit::reach(t, div().id(("unwatch", i))).role(Role::Button).aria_label("Stop watching").flex_none().p_0p5().rounded_sm().cursor_pointer().hover(|h| h.bg(c(t.surface_hover))).child(icon("x", 12., c(t.ink_3))).on_click(cx.listener(move |k, _, _, cx| {
                     if let Some(p) = &mut k.project { p.debug.watches.retain(|w| *w != gone) }
+                    if k.project.as_ref().is_some_and(|p| p.debug.guards.contains(&gone)) { k.turn_guard(&gone, cx) }
                     k.keep_debug(cx);
                     k.look_again(cx);
                 }))).into_any_element());

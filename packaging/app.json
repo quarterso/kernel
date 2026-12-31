@@ -1,0 +1,31 @@
+{
+  "name": "Kernel",
+  "about": "an editor for code and firmware",
+  "bundle_id": "quarter.kernel",
+  "window_id": "quarter.kernel",
+  "packages": [
+    "kernel-ui",
+    "kernel-cli",
+    "quarter-languages"
+  ],
+  "versions": [
+    "apps/kernel-ui",
+    "apps/kernel",
+    "apps/kernel-cli"
+  ],
+  "window": "kernel",
+  "beside": {
+    "kernel-cli": "kernel-cli"
+  },
+  "library": "quarter_languages",
+  "try": [
+    "kernel-cli",
+    "apps/kernel-cli"
+  ],
+  "ico": "apps/kernel-ui/assets/kernel.ico",
+  "nsis": {
+    "CLI": "kernel-cli.exe",
+    "LIB": "quarter_languages.dll",
+    "FOLDERS": ""
+  }
+}

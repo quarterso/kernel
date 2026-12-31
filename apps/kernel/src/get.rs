@@ -85,6 +85,10 @@ const ALL: &[Row] = &[
     ("picotool", "loads a program onto a Raspberry Pi Pico", &[(Brew, "picotool")]),
     ("openocd", "talks to a chip through a debug probe", &[(Brew, "open-ocd"), (Apt, "openocd")]),
     ("arm-none-eabi-gcc", "builds for Arm chips", &[(Winget, "Arm.GnuArmEmbeddedToolchain"), (Brew, "gcc-arm-embedded"), (Apt, "gcc-arm-none-eabi")]),
+    ("qemu-system-arm", "runs Arm firmware with no board", &[(Brew, "qemu"), (Apt, "qemu-system-arm")]),
+    ("qemu-system-aarch64", "runs 64-bit Arm programs with no board", &[(Brew, "qemu"), (Apt, "qemu-system-arm")]),
+    ("qemu-system-riscv32", "runs RISC-V firmware with no board", &[(Brew, "qemu"), (Apt, "qemu-system-misc")]),
+    ("qemu-system-riscv64", "runs RISC-V firmware with no board", &[(Brew, "qemu"), (Apt, "qemu-system-misc")]),
     ("verilator", "checks and simulates Verilog", &[(Brew, "verilator"), (Apt, "verilator")]),
     ("iverilog", "simulates Verilog", &[(Brew, "icarus-verilog"), (Apt, "iverilog")]),
 ];

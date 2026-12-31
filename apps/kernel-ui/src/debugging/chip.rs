@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use kernel::chip_debug::{About, ChipEvent, Order, Request, Session, Sight, Worth};
+use kernel::chip_debug::{About, ChipEvent, Order, Request, Rule, Session, Sight, Worth};
 use quarter_cdev::debug::{Register, Registers, Variable};
 use quarter_cdev::proc::Group;
 
@@ -132,24 +132,28 @@ fn typed_in(i: &Option<Entity<Input>>, cx: &App) -> String {
     i.as_ref().map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default()
 }
 
-/// The breakpoints that a chip is given. Until it says that it took one, that one is drawn hollow. A condition and a line to
-/// write are not done on a chip, so such a breakpoint is not set, and says it: without them it would be another one.
+/// The breakpoints that a chip is given. Until it says that it took one, that one is drawn hollow. One whose condition Kernel
+/// does not understand is not set, and says it: without the condition it would be another one.
 fn points_for(d: &mut Debugging) -> Vec<(PathBuf, u32)> {
     let mut out = vec![];
     for (f, v) in &mut d.points {
         for q in v.iter_mut().filter(|q| !q.off) {
             q.nowhere = true;
-            q.why = if !q.when.is_empty() {
-                "not set: a condition is not checked on a chip yet".into()
-            } else if !q.write.is_empty() {
-                "not set: a chip does not write a line and go on yet".into()
-            } else {
-                out.push((f.clone(), q.line as u32));
-                "not set in the chip yet".into()
+            q.why = match kernel::chip_debug::understood(&q.when) {
+                Err(why) if !q.when.is_empty() => format!("not set: {why}"),
+                _ => {
+                    out.push((f.clone(), q.line as u32));
+                    "not set in the chip yet".into()
+                }
             };
         }
     }
     out
+}
+
+/// The conditions of the breakpoints, and what they write in place of stopping.
+fn rules_for(d: &Debugging) -> Vec<Rule> {
+    d.points.iter().flat_map(|(f, v)| v.iter().filter(|q| !q.off && !(q.when.is_empty() && q.write.is_empty())).map(move |q| Rule { path: f.clone(), line: q.line as u32, when: q.when.clone(), write: q.write.clone() })).collect()
 }
 
 /// What the head of the panel says of a chip. None when it stands at a line, which is said as for every program.
@@ -238,6 +242,11 @@ impl Kernel {
         let Some(p) = self.project.as_mut() else { return };
         let root = p.root.clone();
         let d = &mut p.debug;
+        // A probe's server takes one client.
+        if d.rtt.is_some() {
+            d.said = Some(("The RTT log is being read. Stop that first: the server of the probe takes one at a time.".into(), false));
+            return cx.notify();
+        }
         let program = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let typed = typed_in(&d.server, cx);
         if typed.is_empty() {
@@ -259,6 +268,14 @@ impl Kernel {
         let request = Request { elf: path, root: root.clone(), server: server.clone(), patience, points: points_for(d), watches: d.watches.clone() };
         let (send, events) = async_channel::unbounded();
         let session = Session::start(request, move |e| _ = send.send_blocking(e));
+        // They wait until the chip is reached, and are there before anybody can let it go on.
+        let rules = rules_for(d);
+        if !rules.is_empty() {
+            session.order(Order::Rules(rules));
+        }
+        if !d.guards.is_empty() {
+            session.order(Order::Guards(d.guards.clone()));
+        }
         let chip = Chip { session, server, about: None, leaves: false, sight: None, before: None };
         d.live = Some(Live { engine: Engine::Chip(Box::new(chip)), program, stop: None, look: None, picture: None, machine_frame: None, one_instruction: false, stops: 0 });
         d.stood = false;
@@ -299,13 +316,80 @@ impl Kernel {
         cx.notify();
     }
 
+    /// Debugs `elf` through the GDB server of an emulator that Kernel started, as a chip is debugged through that of its
+    /// probe. What the person typed for their probe stays.
+    pub(crate) fn debug_emulated(&mut self, elf: PathBuf, server: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.below = Some(Below::Debug);
+        let Some(d) = self.project.as_mut().map(|p| &mut p.debug) else { return };
+        if d.live.is_some() || d.starting.is_some() {
+            self.note("A program is being debugged already.", Some("Stop it, and press Debug again.".into()), false, None);
+            return cx.notify();
+        }
+        let Some(input) = d.server.clone() else { return };
+        for list in [&mut d.programs, &mut d.chips] {
+            if !list.contains(&elf) {
+                list.push(elf.clone());
+            }
+        }
+        d.program = Some(elf.clone());
+        d.said = None;
+        d.ticket += 1;
+        let was = input.read(cx).text().to_string();
+        input.update(cx, |i, cx| i.set(&server, cx));
+        self.debug_chip(elf, window, cx);
+        input.update(cx, |i, cx| i.set(&was, cx));
+    }
+
+    /// Lets go of the emulator at `server` before it ends, when that is what is debugged.
+    pub(crate) fn leave_emulated(&mut self, server: &str) {
+        let ours = self.project.as_ref().and_then(|p| p.debug.live.as_ref()).and_then(Live::chip).filter(|c| c.server == server);
+        let Some(c) = ours else { return };
+        c.let_go();
+        self.leave_chip();
+    }
+
+    /// Gets the debug probe free for an upload, and says which chip the person named for it. What is given with that ends the
+    /// server that holds the probe, and is not for the window's own time. F5 starts that server again afterwards.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn probe_for_upload(&mut self, cx: &mut Context<Self>) -> Result<(String, Option<Box<dyn FnOnce() + Send>>), String> {
+        let emulated = self.emulated_server();
+        let Some(d) = self.project.as_mut().map(|p| &mut p.debug) else { return Ok((String::new(), None)) };
+        if d.starting.is_some() || d.live.as_ref().and_then(Live::chip).is_some_and(|c| emulated.as_ref() != Some(&c.server)) {
+            return Err("The chip is being debugged, and the probe does one thing at a time. Stop the debugger first (Shift+F5).".into());
+        }
+        if d.rtt.is_some() {
+            return Err("The RTT log is being read, and the probe does one thing at a time. Stop that first.".into());
+        }
+        let target = typed_in(&d.target, cx);
+        let probe = d.probe.take();
+        if let Some(p) = &probe {
+            d.again = Some(p.server.clone());
+        }
+        Ok((target, probe.map(|p| Box::new(move || p.end()) as Box<dyn FnOnce() + Send>)))
+    }
+
+    /// Debugs the program that was just written into the chip, through the server of the probe.
+    pub(crate) fn debug_on_chip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.below = Some(Below::Debug);
+        self.start_probe(window, cx);
+    }
+
+    /// The field for the name of the chip, for the card of the upload. Only while the panel of the debugger, which has the same
+    /// one, is not open.
+    pub(crate) fn chip_name_field(&self, p: &Project) -> Option<AnyElement> {
+        let i = p.debug.target.as_ref().filter(|_| self.below != Some(Below::Debug))?;
+        Some(div().flex().items_center().w(px(320.)).h(px(28.)).px_2().rounded_md().bg(crate::view::soft(&self.theme)).debug_selector(|| "own-chip".into()).child(i.clone()).into_any_element())
+    }
+
     /// Starts the server of the one probe that is plugged in, and connects to it. One that runs for the same chip is used again.
     /// One for another chip is ended first.
     pub(super) fn start_probe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ask_trust() {
             return cx.notify();
         }
+        let Some(root) = self.project.as_ref().map(|p| p.root.clone()) else { return };
         let Some(d) = self.project.as_mut().map(|p| &mut p.debug).filter(|d| d.live.is_none() && d.starting.is_none()) else { return };
+        d.again = None;
         let target = typed_in(&d.target, cx);
         // One that ended is started again.
         if d.probe.as_mut().is_some_and(|p| p.target == target && p.ended().is_none()) {
@@ -320,7 +404,7 @@ impl Kernel {
             if let Some(p) = old {
                 p.end();
             }
-            kernel::probes::ready(&target).and_then(|r| Ok((Probe::start(&r, target)?, r.server)))
+            kernel::probes::ready_in(&target, &root).and_then(|r| Ok((Probe::start(&r, target)?, r.server)))
         });
         cx.spawn_in(window, async move |this, cx| {
             let got = work.await;
@@ -365,6 +449,7 @@ impl Kernel {
             }
             ChipEvent::Runs => {
                 (l.stop, l.look, d.edit, d.registers) = (None, None, None, None);
+                (d.peripheral_read, d.tasks) = (None, None);
                 self.show_all_dots(cx);
             }
             ChipEvent::Stands(why, sight) => {
@@ -388,13 +473,18 @@ impl Kernel {
                 d.output.drain(..many);
             }
             ChipEvent::Refused(words) => self.note(words, None, false, None),
+            // The sign beside the value must not say that it stops the chip.
+            ChipEvent::Unguarded(name) => {
+                d.guards.retain(|g| *g != name);
+                self.keep_debug(cx);
+            }
             ChipEvent::Ended { mut words, good } => {
                 if !good && let Some(said) = d.probe.as_mut().and_then(Probe::ended) {
                     words.push_str(&format!(" The server that Kernel started has ended. Its last words: {said}"));
                     d.probe = None;
                 }
                 d.live = None;
-                (d.said, d.edit, d.registers) = (Some((words, good)), None, None);
+                (d.said, d.edit, d.registers, d.tasks) = (Some((words, good)), None, None, None);
                 d.points.values_mut().flatten().for_each(|q| (q.nowhere, q.why) = (false, String::new()));
                 self.show_all_dots(cx);
             }
@@ -410,6 +500,10 @@ impl Kernel {
         d.registers = Some(registers_seen(&sight, c.before.as_ref()));
         c.sight = Some(sight);
         l.look = Some(look);
+        // The open tab follows the chip from stop to stop.
+        if d.side == Side::Peripherals {
+            self.read_peripheral(cx);
+        }
         self.show_all_dots(cx);
         cx.notify();
     }
@@ -445,10 +539,78 @@ impl Kernel {
     /// Tells the chip which breakpoints there are now.
     pub(super) fn chip_points(&mut self) {
         let Some(d) = self.project.as_mut().map(|p| &mut p.debug) else { return };
-        let all = points_for(d);
+        let (all, rules) = (points_for(d), rules_for(d));
         if let Some(c) = d.live.as_ref().and_then(Live::chip) {
+            c.order(Order::Rules(rules));
             c.order(Order::Points(all));
         }
+    }
+
+    /// Lets a change of this value stop the chip, or not any more.
+    pub(super) fn turn_guard(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(d) = self.project.as_mut().map(|p| &mut p.debug) else { return };
+        match d.guards.iter().position(|g| g == name) {
+            Some(i) => _ = d.guards.remove(i),
+            None => d.guards.push(name.into()),
+        }
+        if let Some(c) = d.live.as_ref().and_then(Live::chip) {
+            c.order(Order::Guards(d.guards.clone()));
+        }
+        self.keep_debug(cx);
+        cx.notify();
+    }
+
+    /// Reads the tasks of the RTOS out of the RAM of the chip.
+    pub(super) fn read_tasks(&mut self, cx: &mut Context<Self>) {
+        let Some(l) = self.project.as_ref().and_then(|p| p.debug.live.as_ref()) else { return };
+        let Some(c) = l.chip().filter(|c| c.is_there() && l.stop.is_some()) else { return };
+        let mark = mark_of(l);
+        let (send, got) = async_channel::bounded(1);
+        c.order(Order::Tasks(Box::new(move |v| _ = send.try_send(v))));
+        cx.spawn(async move |this, cx| {
+            // No answer comes when the session has ended before.
+            let Ok(out) = got.recv().await else { return };
+            this.update(cx, |k, cx| {
+                let Some(d) = k.project.as_mut().map(|p| &mut p.debug) else { return };
+                // The chip may stand somewhere else by now.
+                if d.live.as_ref().and_then(mark_of) == mark {
+                    d.tasks = Some(out);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn tasks_view(&self, d: &Debugging, cx: &Context<Self>) -> AnyElement {
+        let t = &self.theme;
+        let stands = d.live.as_ref().is_some_and(|l| l.chip().is_some() && l.stop.is_some());
+        let hint = match () {
+            _ if d.live.as_ref().is_none_or(|l| l.chip().is_none()) => "The tasks of FreeRTOS or Zephyr are read from a chip while it is debugged.",
+            _ if !stands => "They are read while the chip stands still: pause it.",
+            _ if d.tasks.is_none() => "Kernel reads the variables of the program out of the RAM for this. That can take some seconds, so it is not done by itself at each stop.",
+            _ => "",
+        };
+        let (text, bad) = match &d.tasks {
+            Some(Ok(text)) => (text.clone(), false),
+            Some(Err(why)) => (why.clone(), true),
+            None => (String::new(), false),
+        };
+        div().id("debug-tasks").debug_selector(|| "debug tasks".into()).flex().flex_col().flex_1().min_h_0().overflow_y_scroll().px_3().pb_2().gap_2()
+            .when(stands, |x| x.child(div().flex().flex_none().child(button(t, "tasks-read", if d.tasks.is_some() { "Read the tasks again" } else { "Read the tasks" }, Some("refresh-cw"), Kind::Quiet, cx.listener(|k, _, _, cx| k.read_tasks(cx))))))
+            .when(!hint.is_empty(), |x| x.child(div().flex_none().text_size(px(12.)).text_color(c(t.ink_3)).child(hint)))
+            .child(div().flex().flex_col().flex_none().font_family(t.font_mono).text_size(px(12.)).line_height(px(17.)).text_color(c(if bad { t.changed_ink } else { t.ink }))
+                .children(text.lines().map(|l| div().flex_none().min_h(px(17.)).child(l.to_string()))))
+            .into_any_element()
+    }
+
+    /// Opens the page of a crash with what the fault left in the chip.
+    fn explain_chip_fault(&mut self, cx: &mut Context<Self>) {
+        let Some(c) = self.project.as_ref().and_then(|p| p.debug.live.as_ref()).and_then(Live::chip) else { return };
+        let (Some(a), Some(text)) = (&c.about, c.sight.as_ref().and_then(|s| s.fault.clone())) else { return };
+        let elf = a.program.clone();
+        self.analyze_from_log(Some(&elf), &text, cx);
     }
 
     /// Shift+F5, or Stop. The first press lets the chip go and hears whether it did. The second waits for nothing. False: no chip
@@ -509,7 +671,7 @@ impl Kernel {
 
     /// Which program, how old it is, and on which chip. With it, for as long as the session lasts, that it is not known whether the
     /// chip has this program.
-    pub(super) fn chip_bar(&self, p: &Project) -> Option<AnyElement> {
+    pub(super) fn chip_bar(&self, p: &Project, cx: &Context<Self>) -> Option<AnyElement> {
         let t = &self.theme;
         let l = p.debug.live.as_ref()?;
         let a = l.chip()?.about.as_ref()?;
@@ -521,6 +683,12 @@ impl Kernel {
         Some(div().flex().flex_col().flex_none().px_3().pb_1().text_size(px(12.)).line_height(relative(1.45))
             .child(div().text_color(c(t.ink_3)).debug_selector(move || seen).child(about))
             .children(a.doubt.as_ref().map(|why| div().text_color(c(t.changed_ink)).debug_selector(|| "chip doubt".into()).child(format!("It is not sure that the chip has this program in it. The reason: {}. If it has another one, the lines and values here are wrong.", why.trim_end_matches('.')))))
+            .children(l.chip()?.sight.as_ref().filter(|_| l.stop.is_some()).and_then(|s| s.fault.as_ref()).map(|_| {
+                div().flex().items_center().gap_2().py_1().text_color(c(t.removed_ink)).debug_selector(|| "chip fault".into())
+                    .child(icon("alert", 13., c(t.removed_ink)))
+                    .child(div().min_w_0().child("The program had a fault and stands in its handler. Calls shows the way there."))
+                    .child(button(t, "chip-explain", "Explain this fault", Some("bug"), Kind::Primary, cx.listener(|k, _, _, cx| k.explain_chip_fault(cx))))
+            }))
             .children(unsure.map(|why| div().text_color(c(t.changed_ink)).debug_selector(|| "chip file not sure".into()).child(format!("{why}."))))
             .into_any_element())
     }
@@ -537,7 +705,7 @@ impl Kernel {
         out.push(div().flex().pt_2().child(button(t, "chip-connect", "Connect", Some("cpu"), Kind::Primary, cx.listener(|k, _, w, cx| k.run_command("debug.start", w, cx))).debug_selector(|| "chip connect".into())).into_any_element());
         out.extend(d.target.iter().map(|i| field("No server yet? The chip, as the server calls it", "chip target", i)));
         out.push(div().flex().pt_2().child(button(t, "chip-probe", "Start the server of the probe", Some("play"), Kind::Quiet, cx.listener(|k, _, w, cx| k.start_probe(w, cx))).debug_selector(|| "chip probe".into())).into_any_element());
-        out.push(div().pt_3().text_size(px(12.)).text_color(c(t.ink_3)).line_height(relative(1.5)).child("Kernel builds first, and then reaches the chip through the GDB server of its probe, such as OpenOCD, pyOCD or the one of J-Link. It does not write the program into the chip: flash it before. When the chip has another program, Kernel says so and does not debug it. The server that Kernel starts is OpenOCD, or that of SEGGER for a J-Link.").into_any_element());
+        out.push(div().pt_3().text_size(px(12.)).text_color(c(t.ink_3)).line_height(relative(1.5)).child("Kernel builds first, and then reaches the chip through the GDB server of its probe, such as OpenOCD, pyOCD or the one of J-Link. It does not write the program into the chip: Upload and watch does that. When the chip has another program, Kernel says so and does not debug it. The server that Kernel starts is OpenOCD, or that of SEGGER for a J-Link.").into_any_element());
         out
     }
 }

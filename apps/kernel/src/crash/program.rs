@@ -491,6 +491,21 @@ impl Program {
         all.all(|o| o == first).then_some(first)
     }
 
+    /// The parts of the RAM that hold variables of the program, from and to, joined where they are near. Some chips have RAM from
+    /// 0x10000000 on too, as the CCM of an STM32F4, and others have their flash there: what the program cannot change is none.
+    pub(crate) fn ram(&self) -> Vec<(u32, u32)> {
+        let mut out: Vec<(u32, u32)> = vec![];
+        let low = |o: &Named| (0x1000_0000..RAM.start).contains(&o.at) && self.constant(o.at, o.size as usize).is_none();
+        for o in self.objects.iter().filter(|o| RAM.contains(&o.at) || low(o)) {
+            let end = o.at.saturating_add(o.size);
+            match out.last_mut() {
+                Some(l) if o.at <= l.1.saturating_add(64) => l.1 = l.1.max(end),
+                _ => out.push((o.at, end)),
+            }
+        }
+        out
+    }
+
     /// Address and size of the variable that an address lies in.
     pub(crate) fn extent(&self, at: u32) -> Option<(u32, u32)> {
         let n = self.objects.partition_point(|o| o.at <= at);
@@ -843,6 +858,19 @@ mod tests {
         head.extend([(count as u16).to_le_bytes(), (count as u16 - 1).to_le_bytes()].concat());
         body[..52].copy_from_slice(&head);
         [body, rows].concat()
+    }
+
+    /// Code and constants lie at 0x10000000 here, as in an RP2040, and variables in the RAM above and in one at 0x10010000.
+    #[test]
+    fn the_ram_of_a_program_is_where_its_variables_are() {
+        let mut p = Program::read("a", made(&[])).unwrap();
+        p.constants[0].at = 0x1000_0000;
+        let object = |at, size| Named { at, size, raw: "x".into(), weak: false };
+        p.objects = vec![object(0x1000_0010, 16), object(0x1001_0000, 8), object(0x2000_0000, 4), object(0x2000_0040, 4), object(0x2000_0041, 1), object(0x2000_0085, 4), object(0x4000_0000, 4)];
+        // 0x20000004 and 64 more is 0x20000044, so the second is near. 0x20000044 and 64 more is 0x20000084, one short of the last.
+        assert_eq!(p.ram(), [(0x1001_0000, 0x1001_0008), (0x2000_0000, 0x2000_0044), (0x2000_0085, 0x2000_0089)]);
+        p.objects.clear();
+        assert!(p.ram().is_empty());
     }
 
     /// 20,000 functions that all point into one list of ranges, each a little further: 16 GB from a file of 200 KB.

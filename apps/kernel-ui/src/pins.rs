@@ -45,12 +45,21 @@ impl PinPage {
         self.numbers.iter().chain([&self.label])
     }
 
-    /// The clock choices as they stand in the boxes.
+    /// Whether the box of this number is shown: only what the chosen source uses.
+    fn shows(&self, key: &str) -> bool {
+        let pll = self.source == Source::Pll;
+        if key == "hse" { self.source == Source::Hse || pll && self.pll_hse } else { pll || !key.starts_with("pll") }
+    }
+
+    /// The clock choices as they stand in the boxes. What is not shown keeps the value of the file.
     pub fn draft(&self, cx: &gpui::App) -> Result<Clock, String> {
         let Some(Ok(s)) = &self.setup else { return Err(String::new()) };
         let mut k = s.clock()?;
-        (k.source, k.pll_hse) = (self.source, self.pll_hse);
-        for ((key, _), i) in NUMBERS.iter().zip(&self.numbers) {
+        k.source = self.source;
+        if k.source == Source::Pll {
+            k.pll_hse = self.pll_hse;
+        }
+        for ((key, _), i) in NUMBERS.iter().zip(&self.numbers).filter(|((key, _), _)| self.shows(key)) {
             pin_config::choose(&mut k, key, i.read(cx).text().trim())?;
         }
         Ok(k)
@@ -420,7 +429,7 @@ impl Kernel {
         let part = part
             .child(line("System clock").child(pick("clock-hsi", "Internal", x.source == Source::Hsi, Some(Source::Hsi), None)).child(pick("clock-hse", "Crystal", x.source == Source::Hse, Some(Source::Hse), None)).child(pick("clock-pll", "PLL", pll, Some(Source::Pll), None)))
             .when(pll, |d| d.child(line("PLL runs from").child(pick("pll-hsi", "Internal", !x.pll_hse, None, Some(false))).child(pick("pll-hse", "Crystal", x.pll_hse, None, Some(true)))))
-            .children(NUMBERS.iter().zip(&x.numbers).filter(|((key, _), _)| if *key == "hse" { x.source == Source::Hse || pll && x.pll_hse } else { pll || !key.starts_with("pll") }).map(|((_, words), i)| line(*words).child(field(t, i.clone(), "", false))));
+            .children(NUMBERS.iter().zip(&x.numbers).filter(|((key, _), _)| x.shows(key)).map(|((_, words), i)| line(*words).child(field(t, i.clone(), "", false))));
         let bad = |words: Vec<String>| div().flex().flex_col().gap_1().text_color(c(t.removed_ink)).debug_selector(|| "clock-bad".into()).children(words);
         let draft = match x.draft(cx) {
             Ok(k) => k,
@@ -432,7 +441,8 @@ impl Kernel {
         };
         let broken = s.broken(&draft);
         let fine = broken.is_empty();
-        part.when(!fine, |d| d.child(bad(broken))).when(fine && draft != was, |d| d.child(div().flex().child(button(t, "clock-use", "Use these clocks", Some("check"), Kind::Primary, cx.listener(|k, _, _, cx| k.use_clock(cx))).debug_selector(|| "clock-use".into()))))
+        let doubt = s.unchecked(&draft).map(|w| div().text_color(c(t.changed_ink)).debug_selector(|| "clock-doubt".into()).child(w));
+        part.when(!fine, |d| d.child(bad(broken))).children(doubt).when(fine && draft != was, |d| d.child(div().flex().child(button(t, "clock-use", "Use these clocks", Some("check"), Kind::Primary, cx.listener(|k, _, _, cx| k.use_clock(cx))).debug_selector(|| "clock-use".into()))))
     }
 
     /// The tab of the page, beside Changes.
@@ -535,6 +545,72 @@ mod tests {
         let other = |t: &str| t.lines().filter(|l| !l.starts_with("PA5.") && !l.starts_with("RCC.")).map(String::from).collect::<Vec<_>>();
         assert_eq!(other(&now), other(NODE));
         assert!(!drawn(cx, "pins-save") && drawn(cx, "pins-said") && k.update(cx, |k, cx| k.close_question(cx)).is_none());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// With the chip's own oscillator as the source, what was typed for the PLL and the crystal before is out of sight. It was
+    /// written to the file unchecked.
+    #[gpui::test]
+    fn a_box_that_is_not_shown_changes_nothing_in_the_file(cx: &mut TestAppContext) {
+        let dir = project("pins-hidden");
+        std::fs::write(dir.join("node.ioc"), NODE).unwrap();
+        let (k, cx) = open(cx, &dir);
+        until(cx, "the overview offers the page", |cx| drawn(cx, "ov-pins"));
+        k.update(cx, |k, cx| k.open_pins(Some("node.ioc".into()), cx));
+        until(cx, "the pins are drawn", |cx| drawn(cx, "rate System clock 84 MHz"));
+        for (n, text) in [(0, "12 MHz"), (2, "999"), (4, "not a number")] {
+            page(&k, cx, |x| x.numbers[n].clone()).update(cx, |i, cx| i.set_by_automation(text, cx));
+        }
+        k.update(cx, |k, cx| {
+            let x = k.pin_page().unwrap();
+            (x.source, x.pll_hse) = (Source::Hsi, false);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(drawn(cx, "rate System clock 16 MHz") && !drawn(cx, "clock-bad") && drawn(cx, "clock-use"));
+        k.update(cx, |k, cx| k.use_clock(cx));
+        assert_eq!(refused(&k, cx), "");
+        k.update(cx, |k, cx| k.save_pins(cx));
+        let now = std::fs::read_to_string(dir.join("node.ioc")).unwrap();
+        assert!(now.contains("RCC.SYSCLKSource=RCC_SYSCLKSOURCE_HSI\n") && now.contains("RCC.SYSCLKFreq_VALUE=16000000\n"), "{now}");
+        for kept in ["RCC.HSE_VALUE=8000000\n", "RCC.PLLN=168\n", "RCC.PLLSourceVirtual=RCC_PLLSOURCE_HSE\n"] {
+            assert!(now.contains(kept), "{kept}{now}");
+        }
+        assert!(!now.contains("RCC.PLLQ="), "{now}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// USB needs its 48 MHz from a PLL whose numbers the file does not have. The clocks looked as if all of it was checked.
+    #[gpui::test]
+    fn usb_that_cannot_be_checked_is_said_as_soon_as_the_file_is_open(cx: &mut TestAppContext) {
+        let dir = project("pins-usb");
+        let mut ioc = NODE.to_string();
+        for (from, to) in [
+            ("PA2.Signal=USART2_TX", "PA2.Signal=USB_OTG_FS_DM"),
+            ("RCC.PLLM=4\n", ""),
+            ("RCC.VCOInputFreq_Value=2000000\n", ""),
+            ("RCC_SYSCLKSOURCE_PLLCLK", "RCC_SYSCLKSOURCE_HSE"),
+            ("RCC.SYSCLKFreq_VALUE=84000000", "RCC.SYSCLKFreq_VALUE=8000000"),
+            ("RCC.HCLKFreq_Value=84000000", "RCC.HCLKFreq_Value=8000000"),
+            ("RCC.APB1Freq_Value=42000000", "RCC.APB1Freq_Value=4000000"),
+            ("RCC.APB2Freq_Value=84000000", "RCC.APB2Freq_Value=8000000"),
+        ] {
+            assert!(ioc.contains(from), "{from}");
+            ioc = ioc.replace(from, to);
+        }
+        std::fs::write(dir.join("node.ioc"), ioc).unwrap();
+        let (k, cx) = open(cx, &dir);
+        until(cx, "the overview offers the page", |cx| drawn(cx, "ov-pins"));
+        k.update(cx, |k, cx| k.open_pins(Some("node.ioc".into()), cx));
+        until(cx, "the pins are drawn", |cx| drawn(cx, "rate System clock 8 MHz"));
+        assert!(drawn(cx, "clock-doubt") && !drawn(cx, "clock-bad") && !drawn(cx, "clock-use"));
+        // With the PLL as the source the missing number is named instead.
+        k.update(cx, |k, cx| {
+            k.pin_page().unwrap().source = Source::Pll;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(drawn(cx, "clock-bad") && !drawn(cx, "clock-doubt"));
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 

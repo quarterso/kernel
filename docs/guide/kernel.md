@@ -91,10 +91,10 @@ This was not tried on a project from STM32CubeMX itself, only on files written b
 ### Pins and clocks of an STM32CubeMX project
 When the project has an `.ioc` file, the overview has **Pins and clocks**. It lists the pins of the chip and what each does. Press a pin to give it a different function, a name, a pull or a start level. Set the clock choices and read the frequencies that follow. **Save** writes into the `.ioc` file and keeps every line that you did not change.
 
-- A function that another pin has is refused, and **Move it here** takes it over. A pin that a bus uses has to be set to Not used first. The pins of the debugger and of the crystal stay as they are.
+- A function that another pin has is refused, and **Move it here** takes it over. The pin keeps its name when the function brings none, and Kernel says when a name, a pull, a speed or a start level is gone. A pin that a bus uses has to be set to Not used first. The pins of the debugger and of the crystal stay as they are.
 - Kernel has no list of chips of its own. It reads the pin file of the chip, such as `STM32F401R(D-E)Tx.xml` from the folder `db/mcu` of STM32CubeMX: **Choose the pin file** copies it into the project. Without it, only pins and functions that an `.ioc` for this chip names are offered.
 - Kernel sets plain pins, UART, I2C, SPI and CAN. Timers and converters, and the settings of a peripheral, stay in STM32CubeMX.
-- Clocks are set for the STM32F401, F405, F407, F415 and F417. For a different chip the frequencies in the file are shown.
+- Clocks are set for the STM32F401, F405, F407, F415 and F417. For a different chip the frequencies in the file are shown. The numbers of the PLL can be changed only while the system clock runs from it. To change them for USB, choose the PLL first, and after that the other source again. The frequency of the crystal can be changed only while the system clock runs from it, also through the PLL. The limits of the PLL are those of the datasheets: 192 to 432 MHz inside for the F401, 100 to 432 MHz for the others, and at least 24 MHz out. The reference manual of the F401 also asks for a PLLN of 192 or more; Kernel does not hold to that, because the PLL can run at a right speed with less. Look it up in RM0368 if you set less than 192.
 - The C code does not change with the `.ioc` file. Generate it in STM32CubeMX after you save, or use `kernel-cli init-code`.
 
 This was not tried with STM32CubeMX itself, only on files written by hand in the same form.

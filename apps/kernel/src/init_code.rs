@@ -201,8 +201,15 @@ fn rates(c: &Clock, limits: &[i128; 3]) -> ([i128; 3], i128, Vec<String>) {
     if !(1_000_000_000..=2_000_000_000).contains(&input) {
         bad.push(format!("the PLL gets {}, and needs 1 to 2 MHz: change pllm", field::show_mhz(input)));
     }
-    if !(100_000_000_000..=432_000_000_000).contains(&vco) {
-        bad.push(format!("the PLL runs at {}, and needs 100 to 432 MHz: change plln", field::show_mhz(vco)));
+    // "Main PLL characteristics" of the datasheets: 100 to 432 MHz for the STM32F405 and F407 (DS8626 Rev 12), 192 to 432 MHz for
+    // the STM32F401 (DS9716 Rev 11, DS10086 Rev 5), the one that stops at 84 MHz. A list does not name its chip, so its limit counts.
+    let (low, chip) = if limits[0] <= 84_000_000_000 { (192, "a chip of at most 84 MHz (STM32F401)") } else { (100, "it") };
+    if !(low * 1_000_000_000..=432_000_000_000).contains(&vco) {
+        bad.push(format!("the PLL runs at {}, and {chip} needs {low} to 432 MHz: change plln", field::show_mhz(vco)));
+    }
+    // The same tables: at least 24 MHz come out of it.
+    if sys < 24_000_000_000 {
+        bad.push(format!("the PLL gives {}, and gives at least 24 MHz in its datasheet: change pllp, and divide with ahb", field::show_mhz(sys)));
     }
     for (name, v, most) in [("sysclk", out[0], limits[0]), ("apb1", out[1], limits[1]), ("apb2", out[2], limits[2])] {
         if v > most {

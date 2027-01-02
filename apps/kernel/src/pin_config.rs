@@ -637,7 +637,8 @@ impl Setup {
         modes.into_iter().next().filter(|m| m.starts_with(starts))
     }
 
-    /// Takes a function from the pin that has it to this one, with its mode, name and settings.
+    /// Takes a function from the pin that has it to this one, with its mode, name and settings. A name that only this pin has
+    /// stays, and the answer says what of this pin is gone.
     pub fn move_here(&mut self, pin: &str, signal: &str) -> Result<String, Refused> {
         let full = self.full(pin)?;
         let holder = match self.check(&full, signal) {
@@ -649,6 +650,8 @@ impl Setup {
         if !is_gpio(&now) {
             return Err(format!("{pin} is used by {now}. Set it to Not used first").into());
         }
+        let label = self.now.get(&format!("{full}.GPIO_Label")).filter(|l| !l.is_empty());
+        let had: Vec<(&str, &str, String)> = [("GPIO_PuPd", "pull"), ("GPIO_Speed", "speed"), ("PinState", "start level"), ("GPIO_ModeDefaultOutputPP", "output type"), ("GPIO_ModeDefaultEXTI", "interrupt edge")].into_iter().filter_map(|(k, words)| Some((k, words, self.now.get(&format!("{full}.{k}"))?))).collect();
         self.step();
         self.now.remove(|k| k.strip_prefix(&full).is_some_and(|r| r.starts_with('.')));
         let dot = format!("{holder}.");
@@ -658,12 +661,25 @@ impl Setup {
             self.now.set(&format!("{full}.{k}"), &v);
         }
         self.now.set(&format!("{full}.Locked"), "true");
+        let mut says = vec![format!("{signal} is on {pin} now, and {} is not used.", short(&holder).unwrap_or(&holder))];
+        match (label, self.now.get(&format!("{full}.GPIO_Label")).filter(|l| !l.is_empty())) {
+            (Some(l), None) => {
+                self.now.set(&format!("{full}.GPIO_Label"), &l);
+                self.now.name_in(&format!("{full}.GPIOParameters"), "GPIO_Label");
+            }
+            (Some(l), Some(new)) if l != new => says.push(format!("{pin} has the name {new} now, and its own name {l} is gone.")),
+            _ => {}
+        }
+        let gone: Vec<&str> = had.iter().filter(|(k, _, v)| self.now.get(&format!("{full}.{k}")).as_ref() != Some(v)).map(|h| h.1).collect();
+        if !gone.is_empty() {
+            says.push(format!("The settings that {pin} had before are gone: {}.", gone.join(", ")));
+        }
         let mut pins: Vec<String> = self.now.listed().into_iter().map(|p| p.1).filter(|p| *p != full).collect();
         if let Some(p) = pins.iter_mut().find(|p| **p == holder) {
             *p = full;
         }
         self.now.put_list(&pins);
-        Ok(format!("{signal} is on {pin} now, and {} is not used.", short(&holder).unwrap_or(&holder)))
+        Ok(says.join(" "))
     }
 
     /// A pin that has a function and may be changed.
@@ -808,7 +824,7 @@ impl Setup {
             Err(e) => return vec![e],
         };
         let mut bad = vec![];
-        let crystal = k.source == Source::Hse || k.source == Source::Pll && k.pll_hse;
+        let crystal = from_crystal(k);
         if crystal && !self.now.listed().iter().any(|p| self.now.signal(&p.1) == "RCC_OSC_IN") {
             bad.push("No pin of this project has the crystal (RCC_OSC_IN). Switch it on in STM32CubeMX first".to_string());
         }
@@ -823,8 +839,7 @@ impl Setup {
                     Err(e) => bad.push(e),
                 },
             }
-            let usb = self.now.listed().into_iter().map(|p| self.now.signal(&p.1)).any(|s| s.starts_with("USB_OTG_FS"));
-            if usb && r.q.is_some_and(|q| q != 48_000_000) {
+            if self.has_usb() && r.q.is_some_and(|q| q != 48_000_000) {
                 bad.push(format!("USB needs 48 MHz from the output Q of the PLL, and gets {}", mhz(r.q.unwrap_or_default())));
             }
             return bad;
@@ -840,7 +855,20 @@ impl Setup {
                 bad.push(format!("{name} is {}, at most {most} MHz is allowed", mhz(v)));
             }
         }
+        if let Some(q) = output_q(k).filter(|q| self.has_usb() && *q != 48_000_000_000) {
+            bad.push(format!("USB needs 48 MHz from the output Q of the PLL, and gets {}. To set it, choose the PLL as the source of the system clock, and after that the other source again", field::show_mhz(q)));
+        }
         bad
+    }
+
+    /// What could not be held against the limits, because the file does not say enough.
+    pub fn unchecked(&self, k: &Clock) -> Option<String> {
+        (k.source != Source::Pll && self.has_usb() && output_q(k).is_none()).then(|| "USB is not checked: it needs 48 MHz from the output Q of the PLL, and the file does not have every number of the PLL.".to_string())
+    }
+
+    /// USB is on pins of this project. On these chips the output Q of the PLL feeds it, whatever the system clock runs from.
+    fn has_usb(&self) -> bool {
+        self.now.listed().iter().any(|p| self.now.signal(&p.1).starts_with("USB_OTG_FS"))
     }
 
     /// Takes the choices, and writes the frequencies that follow from them. The answer names what is left to STM32CubeMX.
@@ -848,6 +876,18 @@ impl Setup {
         let was = self.clock()?;
         if was == *k {
             return Ok(String::new());
+        }
+        if k.source != Source::Pll {
+            // Nothing holds these against the limits while the system clock runs from elsewhere.
+            let all = [("pll", was.pll_hse != k.pll_hse), ("pllm", was.m != k.m), ("plln", was.n != k.n), ("pllp", was.p != k.p), ("pllq", was.q != k.q)];
+            let new: Vec<&str> = all.iter().filter(|x| x.1).map(|x| x.0).collect();
+            if !new.is_empty() {
+                return Err(format!("{}: the PLL is checked and set only when the system clock runs from it. Set it with sysclk=pll first, and after that choose the other source again", new.join(", ")).into());
+            }
+        }
+        if was.hse != k.hse && !from_crystal(k) {
+            // The same holds for the crystal. When it feeds the PLL, only the PLL as the source holds it against the PLL too.
+            return Err(format!("hse: the crystal is checked and set only when the system clock runs from it, also through the PLL. Set it with sysclk={} first, and after that choose the other source again", if k.pll_hse { "pll" } else { "hse" }).into());
         }
         let bad = self.broken(k);
         if !bad.is_empty() {
@@ -894,7 +934,11 @@ impl Setup {
             self.now.set("RCC.IPParameters", &all.join(","));
         }
         let left: Vec<String> = self.now.all().filter_map(|(k, _)| k.strip_prefix("RCC.").map(String::from)).filter(|n| (n.contains("Freq_V") || n.starts_with("FLatency") || n.starts_with("PWR_")) && !puts.iter().any(|p| p.0 == n)).collect();
-        Ok(if left.is_empty() { String::new() } else { format!("Not changed, and for STM32CubeMX to work out again: {}.", left.join(", ")) })
+        let mut says: Vec<String> = self.unchecked(k).into_iter().collect();
+        if !left.is_empty() {
+            says.push(format!("Not changed, and for STM32CubeMX to work out again: {}.", left.join(", ")));
+        }
+        Ok(says.join(" "))
     }
 
     // ---- the file
@@ -959,6 +1003,18 @@ pub fn rates(k: &Clock) -> Result<Rates, String> {
     };
     let hclk = part(sysclk, set(k.ahb, "ahb")?, "HCLK")?;
     Ok(Rates { sysclk, hclk, apb1: part(hclk, set(k.apb1, "apb1")?, "APB1")?, apb2: part(hclk, set(k.apb2, "apb2")?, "APB2")?, pll, q })
+}
+
+/// Whether the system clock runs from the crystal, by itself or through the PLL.
+fn from_crystal(k: &Clock) -> bool {
+    k.source == Source::Hse || k.source == Source::Pll && k.pll_hse
+}
+
+/// The output Q of the PLL in millihertz, also when the system clock does not run from the PLL. None: a number of it is not set.
+fn output_q(k: &Clock) -> Option<i128> {
+    let from = i128::from(if k.pll_hse { k.hse? } else { HSI });
+    let (n, by) = (i128::from(k.n?), i128::from(k.m?) * i128::from(k.q?));
+    (by > 0).then(|| from * 1000 * n / by)
 }
 
 pub fn mhz(hertz: u64) -> String {
@@ -1081,6 +1137,9 @@ fn list(s: &Setup) -> String {
             t += &format!("sysclk {}, HCLK {}, APB1 {}, APB2 {}{}\n", mhz(r.sysclk), mhz(r.hclk), mhz(r.apb1), mhz(r.apb2), r.q.map_or(String::new(), |q| format!(", the output Q of the PLL {}", mhz(q))));
             for b in s.broken(&k) {
                 t += &format!("Now wrong: {b}\n");
+            }
+            if let Some(n) = s.unchecked(&k) {
+                t += &format!("{n}\n");
             }
         }
         Err(e) => {

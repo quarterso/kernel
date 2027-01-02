@@ -110,6 +110,14 @@ fn row_21_init_code_is_made_again_and_hand_edits_are_kept() {
     p.put("over.txt", &BOARD.replace("plln=168 pllp=4", "plln=180 pllp=2").replace("latency=2", "latency=5").replace("apb1=2 apb2=1", "apb1=4 apb2=2").replace("sysclk=84MHz apb1=42MHz apb2=84MHz", "sysclk=180MHz apb1=45MHz apb2=90MHz"));
     let (code, out) = p.cli(&["init-code", "over.txt", "--out", "new"]);
     assert!(code == 3 && out.contains("over-drive"), "{out}");
+    // The PLL at 8 MHz / 4 * 90 = 180 MHz is too slow for an STM32F401 and right for an F405. At 8 / 4 * 60 / 8 = 15 MHz it gives less
+    // than the 24 MHz of both datasheets.
+    let list = |n: u32, by: u32, most: u32| BOARD.replace("plln=168 pllp=4", &format!("plln={n} pllp={by}")).replace("sysclk=84MHz", &format!("sysclk={most}MHz"));
+    for (n, by, most, code, say) in [(90, 4, 84, 3, "needs 192 to 432 MHz"), (90, 4, 168, 0, "sysclk 45 MHz"), (60, 8, 168, 3, "at least 24 MHz"), (96, 8, 84, 0, "sysclk 24 MHz")] {
+        p.put("pll.txt", &list(n, by, most));
+        let (got, out) = p.cli(&["init-code", "pll.txt", "--out", "new", "--print"]);
+        assert!(got == code && out.contains(say) && !p.root.join("new").exists(), "{n} {by} {most}: {got} {out}");
+    }
     for (from, to) in [("PA5 ", "PA2 "), ("PA5 ", "PA13"), ("PA5 ", "PZ5 "), ("LED start", "POT start"), ("af7 ", "af16"), ("pllp=4", "pllp=3"), ("limit ", "#limit "), ("start=1", "start=1 speed=warp")] {
         assert!(BOARD.contains(from));
         p.put("bad.txt", &BOARD.replacen(from, to, 1));
